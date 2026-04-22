@@ -1,0 +1,77 @@
+generator client {
+  provider     = "prisma-client-js"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum PolicyStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+  PENDING
+}
+
+enum PolicyType {
+  AUTO
+  HOME
+  LIFE
+  HEALTH
+  COMMERCIAL
+}
+
+enum UserRole {
+  ADMIN
+  AGENT
+  CUSTOMER
+}
+
+// ---------------------------------------------------------------------------
+// Models
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String     @id @default(uuid())
+  email        String     @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  role         UserRole   @default(CUSTOMER)
+  isActive     Boolean    @default(true)
+  policies     Policy[]
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([email])
+  @@map("users")
+}
+
+model Policy {
+  id             String       @id @default(uuid())
+  policyNumber   String       @unique
+  type           PolicyType
+  status         PolicyStatus @default(PENDING)
+  premiumAmount  Decimal      @db.Decimal(10, 2)
+  coverageAmount Decimal      @db.Decimal(12, 2)
+  startDate      DateTime
+  endDate        DateTime
+  notes          String?
+
+  holder         User         @relation(fields: [holderId], references: [id], onDelete: Restrict)
+  holderId       String
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([holderId])
+  @@index([policyNumber])
+  @@index([status])
+  @@map("policies")
+}

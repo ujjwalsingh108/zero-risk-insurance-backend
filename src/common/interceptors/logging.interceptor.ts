@@ -1,0 +1,34 @@
+import {
+  Injectable,
+  NestInterceptor,
+  ExecutionContext,
+  CallHandler,
+  Logger,
+} from '@nestjs/common';
+import { Observable } from 'rxjs';
+import { tap } from 'rxjs/operators';
+import { Request, Response } from 'express';
+
+@Injectable()
+export class LoggingInterceptor implements NestInterceptor {
+  private readonly logger = new Logger('HTTP');
+
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    const http = context.switchToHttp();
+    const request = http.getRequest<Request>();
+    const response = http.getResponse<Response>();
+    const { method, url, ip } = request;
+    const userAgent = request.get('user-agent') ?? '';
+    const start = Date.now();
+
+    return next.handle().pipe(
+      tap(() => {
+        const { statusCode } = response;
+        const elapsed = Date.now() - start;
+        this.logger.log(
+          `${method} ${url} ${statusCode} ${elapsed}ms — ${ip} "${userAgent}"`,
+        );
+      }),
+    );
+  }
+}
