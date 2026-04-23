@@ -33,6 +33,23 @@ enum UserRole {
   CUSTOMER
 }
 
+enum ClientType {
+  INDIVIDUAL @map("individual")
+  CORPORATE  @map("corporate")
+}
+
+enum RiskRating {
+  LOW    @map("low")
+  MEDIUM @map("medium")
+  HIGH   @map("high")
+}
+
+enum KycStatus {
+  PENDING  @map("pending")
+  VERIFIED @map("verified")
+  REJECTED @map("rejected")
+}
+
 // ---------------------------------------------------------------------------
 // Models
 // ---------------------------------------------------------------------------
@@ -75,4 +92,54 @@ model Policy {
   @@index([policyNumber])
   @@index([status])
   @@map("policies")
+}
+
+model Client {
+  id                               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientType                       ClientType  @map("client_type")
+
+  firstName                        String?     @map("first_name")
+  lastName                         String?     @map("last_name")
+
+  companyName                      String?     @map("company_name")
+
+  nicNo                            String?     @map("nic_no")
+  passportNo                       String?     @map("passport_no")
+
+  businessRegistrationNo           String?     @map("business_registration_no")
+  businessRegistrationCountry      String?     @map("business_registration_country")
+  businessRegistrationVerified     Boolean     @default(false) @map("business_registration_verified")
+  businessRegistrationVerifiedAt   DateTime?   @map("business_registration_verified_at")
+
+  vatNo                            String?     @map("vat_no")
+
+  email                            String?
+  phone                            String?
+  alternatePhone                   String?     @map("alternate_phone")
+
+  addressLine1                     String?     @map("address_line_1")
+  addressLine2                     String?     @map("address_line_2")
+  city                             String?
+  state                            String?
+  country                          String      @default("Mauritius")
+  postalCode                       String?     @map("postal_code")
+
+  occupation                       String?
+  businessType                     String?     @map("business_type")
+  industry                         String?
+
+  accountName                      String?     @map("account_name")
+  subAccountName                   String?     @map("sub_account_name")
+
+  isBlacklisted                    Boolean     @default(false) @map("is_blacklisted")
+  riskRating                       RiskRating? @map("risk_rating")
+  kycStatus                        KycStatus   @default(PENDING) @map("kyc_status")
+
+  createdAt                        DateTime    @default(now()) @map("created_at")
+  updatedAt                        DateTime    @default(now()) @updatedAt @map("updated_at")
+  createdBy                        String?     @db.Uuid @map("created_by")
+
+  isActive                         Boolean     @default(true) @map("is_active")
+
+  @@map("clients")
 }

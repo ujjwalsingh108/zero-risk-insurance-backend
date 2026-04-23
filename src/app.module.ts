@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './modules/auth/auth.module';
+import { ClientsModule } from './modules/clients/clients.module';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { PoliciesModule } from './modules/policies/policies.module';
 import { UsersModule } from './modules/users/users.module';
@@ -18,6 +19,7 @@ import { UsersModule } from './modules/users/users.module';
 
     // Feature modules
     AuthModule,
+    ClientsModule,
     PoliciesModule,
     UsersModule,
   ],
