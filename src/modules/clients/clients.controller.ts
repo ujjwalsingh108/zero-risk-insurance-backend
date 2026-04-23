@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -13,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { ClientsService } from './clients.service';
 import { CreateClientDto } from './dto/create-client.dto';
+import { LinkKycDocumentDto } from './dto/link-kyc-document.dto';
 import { QueryClientsDto } from './dto/query-clients.dto';
 import { UpdateClientDto } from './dto/update-client.dto';
 
@@ -53,5 +55,20 @@ export class ClientsController {
   @HttpCode(HttpStatus.OK)
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.clientsService.remove(id);
+  }
+
+  // POST /api/v1/clients/:clientId/kyc-records/:kycId/document-links
+  @Post(':clientId/kyc-records/:kycId/document-links')
+  @HttpCode(HttpStatus.CREATED)
+  linkKycDocument(
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Param('kycId', ParseUUIDPipe) kycId: string,
+    @Body() dto: LinkKycDocumentDto,
+  ) {
+    if (!dto?.documentId) {
+      throw new BadRequestException('documentId is required');
+    }
+
+    return this.clientsService.linkKycDocument(clientId, kycId, dto.documentId);
   }
 }

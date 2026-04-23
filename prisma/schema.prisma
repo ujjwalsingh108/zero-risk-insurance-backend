@@ -50,22 +50,90 @@ enum KycStatus {
   REJECTED @map("rejected")
 }
 
+enum ClientStatus {
+  ACTIVE      @map("active")
+  INACTIVE    @map("inactive")
+  BLACKLISTED @map("blacklisted")
+}
+
+enum Gender {
+  MALE   @map("male")
+  FEMALE @map("female")
+  OTHER  @map("other")
+}
+
+enum MaritalStatus {
+  SINGLE   @map("single")
+  MARRIED  @map("married")
+  DIVORCED @map("divorced")
+  WIDOWED  @map("widowed")
+}
+
+enum AddressType {
+  REGISTERED     @map("registered")
+  BUSINESS       @map("business")
+  CORRESPONDENCE @map("correspondence")
+}
+
+enum RelationshipType {
+  NEXT_OF_KIN @map("next_of_kin")
+  SHAREHOLDER @map("shareholder")
+  DIRECTOR    @map("director")
+}
+
+enum KycRiskFlag {
+  SUSPICIOUS @map("suspicious")
+  NORMAL     @map("normal")
+}
+
+enum DocumentReviewStatus {
+  PENDING  @map("pending")
+  APPROVED @map("approved")
+  REJECTED @map("rejected")
+}
+
+enum DocumentCategory {
+  KYC       @map("kyc")
+  LEGAL     @map("legal")
+  FINANCIAL @map("financial")
+  INSURANCE @map("insurance")
+  OTHER     @map("other")
+}
+
+enum ClientDocumentStatus {
+  ACTIVE   @map("active")
+  EXPIRED  @map("expired")
+  REJECTED @map("rejected")
+  PENDING  @map("pending")
+}
+
+enum DocumentAlertType {
+  EXPIRY  @map("expiry")
+  MISSING @map("missing")
+}
+
 // ---------------------------------------------------------------------------
 // Models
 // ---------------------------------------------------------------------------
 
 model User {
-  id           String     @id @default(uuid())
-  email        String     @unique
-  passwordHash String
-  refreshTokenHash String?
-  firstName    String
-  lastName     String
-  role         UserRole   @default(CUSTOMER)
-  isActive     Boolean    @default(true)
-  policies     Policy[]
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  id                      String                  @id @default(uuid())
+  email                   String                  @unique
+  passwordHash            String
+  refreshTokenHash        String?
+  firstName               String
+  lastName                String
+  role                    UserRole                @default(CUSTOMER)
+  isActive                Boolean                 @default(true)
+  policies                Policy[]
+  assignedClients         Client[]                @relation("ClientAssignedAgent")
+  clientAgentAssignments  ClientAgentAssignment[] @relation("ClientAgentAssignmentAgent")
+  verifiedKycRecords      KycRecord[]             @relation("KycRecordVerifiedBy")
+  riskAssessments         RiskAssessment[]        @relation("RiskAssessmentAssessedBy")
+  uploadedClientDocuments ClientDocument[]        @relation("ClientDocumentUploadedBy")
+  documentVerifications   DocumentVerification[]  @relation("DocumentVerificationVerifiedBy")
+  createdAt               DateTime                @default(now())
+  updatedAt               DateTime                @updatedAt
 
   @@index([email])
   @@map("users")
@@ -82,11 +150,11 @@ model Policy {
   endDate        DateTime
   notes          String?
 
-  holder         User         @relation(fields: [holderId], references: [id], onDelete: Restrict)
-  holderId       String
+  holder   User   @relation(fields: [holderId], references: [id], onDelete: Restrict)
+  holderId String
 
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([holderId])
   @@index([policyNumber])
@@ -95,53 +163,289 @@ model Policy {
 }
 
 model Client {
-  id                               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  clientType                       ClientType  @map("client_type")
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String?      @map("organization_id") @db.Uuid
+  clientType      ClientType   @map("client_type")
+  source          String?
+  status          ClientStatus @default(ACTIVE)
+  riskLevel       RiskRating?  @map("risk_level")
+  riskScore       Decimal?     @map("risk_score") @db.Decimal(10, 2)
+  assignedAgentId String?      @map("assigned_agent_id")
+  assignedAgent   User?        @relation("ClientAssignedAgent", fields: [assignedAgentId], references: [id], onDelete: SetNull)
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
 
-  firstName                        String?     @map("first_name")
-  lastName                         String?     @map("last_name")
+  individualDetails ClientIndividualDetails?
+  corporateDetails  ClientCorporateDetails?
+  addresses         ClientAddress[]
+  contacts          ClientContact[]
+  relationships     ClientRelationship[]
+  agentAssignments  ClientAgentAssignment[]
+  kycRecords        KycRecord[]
+  riskAssessments   RiskAssessment[]
+  riskFactorValues  ClientRiskFactorValue[]
+  documents         ClientDocument[]
 
-  companyName                      String?     @map("company_name")
-
-  nicNo                            String?     @map("nic_no")
-  passportNo                       String?     @map("passport_no")
-
-  businessRegistrationNo           String?     @map("business_registration_no")
-  businessRegistrationCountry      String?     @map("business_registration_country")
-  businessRegistrationVerified     Boolean     @default(false) @map("business_registration_verified")
-  businessRegistrationVerifiedAt   DateTime?   @map("business_registration_verified_at")
-
-  vatNo                            String?     @map("vat_no")
-
-  email                            String?
-  phone                            String?
-  alternatePhone                   String?     @map("alternate_phone")
-
-  addressLine1                     String?     @map("address_line_1")
-  addressLine2                     String?     @map("address_line_2")
-  city                             String?
-  state                            String?
-  country                          String      @default("Mauritius")
-  postalCode                       String?     @map("postal_code")
-
-  occupation                       String?
-  businessType                     String?     @map("business_type")
-  industry                         String?
-
-  accountName                      String?     @map("account_name")
-  subAccountName                   String?     @map("sub_account_name")
-
-  isBlacklisted                    Boolean     @default(false) @map("is_blacklisted")
-  riskRating                       RiskRating? @map("risk_rating")
-  kycStatus                        KycStatus   @default(PENDING) @map("kyc_status")
-
-  createdAt                        DateTime    @default(now()) @map("created_at")
-  updatedAt                        DateTime    @default(now()) @updatedAt @map("updated_at")
-  createdBy                        String?     @db.Uuid @map("created_by")
-
-  isActive                         Boolean     @default(true) @map("is_active")
-
+  @@index([organizationId])
+  @@index([assignedAgentId])
+  @@index([status])
+  @@index([clientType])
+  @@index([riskLevel])
   @@map("clients")
+}
+
+model ClientIndividualDetails {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientId       String         @unique @map("client_id") @db.Uuid
+  client         Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  firstName      String?        @map("first_name")
+  middleName     String?        @map("middle_name")
+  lastName       String?        @map("last_name")
+  dob            DateTime?      @db.Date
+  gender         Gender?
+  maritalStatus  MaritalStatus? @map("marital_status")
+  nationality    String?
+  occupation     String?
+  employerName   String?        @map("employer_name")
+  annualIncome   Decimal?       @map("annual_income") @db.Decimal(14, 2)
+  nicNumber      String?        @map("nic_number")
+  passportNumber String?        @map("passport_number")
+  licenseNumber  String?        @map("license_number")
+  licenseExpiry  DateTime?      @map("license_expiry") @db.Date
+
+  @@map("client_individual_details")
+}
+
+model ClientCorporateDetails {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientId          String    @unique @map("client_id") @db.Uuid
+  client            Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  corporateName     String?   @map("corporate_name")
+  tradeName         String?   @map("trade_name")
+  brn               String?
+  vatNumber         String?   @map("vat_number")
+  incorporationDate DateTime? @map("incorporation_date") @db.Date
+  legalStructure    String?   @map("legal_structure")
+  industry          String?
+  productsServices  String?   @map("products_services")
+
+  @@map("client_corporate_details")
+}
+
+model ClientAddress {
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientId    String      @map("client_id") @db.Uuid
+  client      Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  addressType AddressType @map("address_type")
+  line1       String?
+  line2       String?
+  line3       String?
+  city        String?
+  postalCode  String?     @map("postal_code")
+  country     String?
+
+  @@index([clientId])
+  @@map("client_addresses")
+}
+
+model ClientContact {
+  id             String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientId       String  @map("client_id") @db.Uuid
+  client         Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  email          String?
+  phone          String?
+  whatsapp       String?
+  alternatePhone String? @map("alternate_phone")
+  website        String?
+  isPrimary      Boolean @default(false) @map("is_primary")
+
+  @@index([clientId])
+  @@map("client_contacts")
+}
+
+model ClientRelationship {
+  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientId     String           @map("client_id") @db.Uuid
+  client       Client           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  type         RelationshipType
+  name         String?
+  relationship String?
+  address      String?
+  phone        String?
+  email        String?
+
+  @@index([clientId])
+  @@map("client_relationships")
+}
+
+model ClientAgentAssignment {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientId     String    @map("client_id") @db.Uuid
+  client       Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  agentId      String    @map("agent_id")
+  agent        User      @relation("ClientAgentAssignmentAgent", fields: [agentId], references: [id], onDelete: Restrict)
+  assignedAt   DateTime  @default(now()) @map("assigned_at")
+  unassignedAt DateTime? @map("unassigned_at")
+  isActive     Boolean   @default(true) @map("is_active")
+
+  @@index([clientId])
+  @@index([agentId])
+  @@index([isActive])
+  @@map("client_agent_assignments")
+}
+
+model KycRecord {
+  id            String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientId      String            @map("client_id") @db.Uuid
+  client        Client            @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  status        KycStatus         @default(PENDING)
+  riskFlag      KycRiskFlag       @default(NORMAL) @map("risk_flag")
+  verifiedBy    String?           @map("verified_by")
+  verifier      User?             @relation("KycRecordVerifiedBy", fields: [verifiedBy], references: [id], onDelete: SetNull)
+  verifiedAt    DateTime?         @map("verified_at")
+  remarks       String?
+  documents     KycDocument[]
+  documentLinks KycDocumentLink[]
+
+  @@index([clientId])
+  @@index([verifiedBy])
+  @@index([status])
+  @@map("kyc_records")
+}
+
+model KycDocument {
+  id           String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kycId        String               @map("kyc_id") @db.Uuid
+  kyc          KycRecord            @relation(fields: [kycId], references: [id], onDelete: Cascade)
+  documentType String               @map("document_type")
+  documentUrl  String               @map("document_url")
+  status       DocumentReviewStatus @default(PENDING)
+  uploadedAt   DateTime             @default(now()) @map("uploaded_at")
+
+  @@index([kycId])
+  @@map("kyc_documents")
+}
+
+model RiskAssessment {
+  id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientId   String     @map("client_id") @db.Uuid
+  client     Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  score      Decimal?   @db.Decimal(10, 2)
+  riskLevel  RiskRating @map("risk_level")
+  assessedAt DateTime   @default(now()) @map("assessed_at")
+  assessedBy String?    @map("assessed_by")
+  assessor   User?      @relation("RiskAssessmentAssessedBy", fields: [assessedBy], references: [id], onDelete: SetNull)
+
+  @@index([clientId])
+  @@index([assessedBy])
+  @@map("risk_assessments")
+}
+
+model RiskFactor {
+  id     String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name   String
+  weight Decimal                 @db.Decimal(8, 4)
+  values ClientRiskFactorValue[]
+
+  @@unique([name])
+  @@map("risk_factors")
+}
+
+model ClientRiskFactorValue {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientId     String     @map("client_id") @db.Uuid
+  client       Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  riskFactorId String     @map("risk_factor_id") @db.Uuid
+  riskFactor   RiskFactor @relation(fields: [riskFactorId], references: [id], onDelete: Restrict)
+  value        String?
+  score        Decimal?   @db.Decimal(10, 2)
+
+  @@unique([clientId, riskFactorId])
+  @@index([clientId])
+  @@index([riskFactorId])
+  @@map("client_risk_factor_values")
+}
+
+model ClientDocument {
+  id            String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientId      String                 @map("client_id") @db.Uuid
+  client        Client                 @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  documentType  String                 @map("document_type")
+  category      DocumentCategory
+  fileName      String                 @map("file_name")
+  fileUrl       String                 @map("file_url")
+  mimeType      String?                @map("mime_type")
+  fileSize      Decimal?               @map("file_size") @db.Decimal(14, 0)
+  issueDate     DateTime?              @map("issue_date") @db.Date
+  expiryDate    DateTime?              @map("expiry_date") @db.Date
+  status        ClientDocumentStatus   @default(PENDING)
+  isVerified    Boolean                @default(false) @map("is_verified")
+  uploadedBy    String?                @map("uploaded_by")
+  uploader      User?                  @relation("ClientDocumentUploadedBy", fields: [uploadedBy], references: [id], onDelete: SetNull)
+  createdAt     DateTime               @default(now()) @map("created_at")
+  updatedAt     DateTime               @updatedAt @map("updated_at")
+  kycLinks      KycDocumentLink[]
+  verifications DocumentVerification[]
+  alerts        DocumentAlert[]
+
+  @@index([clientId])
+  @@index([uploadedBy])
+  @@index([status])
+  @@index([category])
+  @@map("client_documents")
+}
+
+model KycDocumentLink {
+  id         String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kycId      String         @map("kyc_id") @db.Uuid
+  kyc        KycRecord      @relation(fields: [kycId], references: [id], onDelete: Cascade)
+  documentId String         @map("document_id") @db.Uuid
+  document   ClientDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([kycId, documentId])
+  @@index([kycId])
+  @@index([documentId])
+  @@map("kyc_document_links")
+}
+
+model DocumentType {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String
+  category       DocumentCategory
+  isMandatory    Boolean          @default(false) @map("is_mandatory")
+  requiresExpiry Boolean          @default(false) @map("requires_expiry")
+
+  @@unique([name, category])
+  @@map("document_types")
+}
+
+model DocumentVerification {
+  id         String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  documentId String               @map("document_id") @db.Uuid
+  document   ClientDocument       @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  status     DocumentReviewStatus @default(PENDING)
+  verifiedBy String?              @map("verified_by")
+  verifier   User?                @relation("DocumentVerificationVerifiedBy", fields: [verifiedBy], references: [id], onDelete: SetNull)
+  verifiedAt DateTime?            @map("verified_at")
+  remarks    String?
+
+  @@index([documentId])
+  @@index([verifiedBy])
+  @@map("document_verifications")
+}
+
+model DocumentAlert {
+  id         String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  documentId String            @map("document_id") @db.Uuid
+  document   ClientDocument    @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  alertType  DocumentAlertType @map("alert_type")
+  alertDate  DateTime          @map("alert_date")
+  isResolved Boolean           @default(false) @map("is_resolved")
+
+  @@index([documentId])
+  @@index([alertDate])
+  @@index([isResolved])
+  @@map("document_alerts")
 }
 
 model CountryCode {

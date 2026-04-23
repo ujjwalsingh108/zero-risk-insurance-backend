@@ -1,144 +1,133 @@
 import {
+  IsArray,
   IsBoolean,
   IsDateString,
-  IsEmail,
   IsEnum,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
   MaxLength,
-  MinLength,
+  ValidateNested,
 } from 'class-validator';
-import { ClientType, KycStatus, RiskRating } from '@prisma/client';
+import { Type } from 'class-transformer';
+import {
+  ClientStatus,
+  ClientType,
+  KycStatus,
+  RiskRating,
+} from '@prisma/client';
+import {
+  ClientAddressDto,
+  ClientAgentAssignmentDto,
+  ClientContactDto,
+  ClientCorporateDetailsDto,
+  ClientDocumentInputDto,
+  ClientIndividualDetailsDto,
+  ClientRelationshipDto,
+  ClientRiskFactorValueInputDto,
+  KycRecordInputDto,
+  RiskAssessmentInputDto,
+} from './create-client.dto';
 
 export class UpdateClientDto {
   @IsEnum(ClientType)
   @IsOptional()
   clientType?: ClientType;
 
+  @IsUUID()
+  @IsOptional()
+  organizationId?: string;
+
   @IsString()
   @IsOptional()
-  @MinLength(1)
+  @MaxLength(120)
+  source?: string;
+
+  @IsEnum(ClientStatus)
+  @IsOptional()
+  status?: ClientStatus;
+
+  @IsEnum(RiskRating)
+  @IsOptional()
+  riskLevel?: RiskRating;
+
+  @IsNumber()
+  @IsOptional()
+  riskScore?: number;
+
+  @IsString()
+  @IsOptional()
+  assignedAgentId?: string;
+
+  @ValidateNested()
+  @Type(() => ClientIndividualDetailsDto)
+  @IsOptional()
+  individualDetails?: ClientIndividualDetailsDto;
+
+  @ValidateNested()
+  @Type(() => ClientCorporateDetailsDto)
+  @IsOptional()
+  corporateDetails?: ClientCorporateDetailsDto;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ClientAddressDto)
+  @IsOptional()
+  addresses?: ClientAddressDto[];
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ClientContactDto)
+  @IsOptional()
+  contacts?: ClientContactDto[];
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ClientRelationshipDto)
+  @IsOptional()
+  relationships?: ClientRelationshipDto[];
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ClientAgentAssignmentDto)
+  @IsOptional()
+  agentAssignments?: ClientAgentAssignmentDto[];
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => KycRecordInputDto)
+  @IsOptional()
+  kycRecords?: KycRecordInputDto[];
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => RiskAssessmentInputDto)
+  @IsOptional()
+  riskAssessments?: RiskAssessmentInputDto[];
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ClientRiskFactorValueInputDto)
+  @IsOptional()
+  riskFactorValues?: ClientRiskFactorValueInputDto[];
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ClientDocumentInputDto)
+  @IsOptional()
+  documents?: ClientDocumentInputDto[];
+
+  // Backward compatibility: accepted but unused
+  @IsString()
+  @IsOptional()
   @MaxLength(100)
   firstName?: string;
 
   @IsString()
   @IsOptional()
-  @MinLength(1)
   @MaxLength(100)
   lastName?: string;
-
-  @IsString()
-  @IsOptional()
-  @MinLength(1)
-  @MaxLength(200)
-  companyName?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(50)
-  nicNo?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(50)
-  passportNo?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(80)
-  businessRegistrationNo?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(100)
-  businessRegistrationCountry?: string;
-
-  @IsBoolean()
-  @IsOptional()
-  businessRegistrationVerified?: boolean;
-
-  @IsDateString()
-  @IsOptional()
-  businessRegistrationVerifiedAt?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(50)
-  vatNo?: string;
-
-  @IsEmail()
-  @IsOptional()
-  email?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(30)
-  phone?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(30)
-  alternatePhone?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(255)
-  addressLine1?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(255)
-  addressLine2?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(120)
-  city?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(120)
-  state?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(120)
-  country?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(20)
-  postalCode?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(120)
-  occupation?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(120)
-  businessType?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(120)
-  industry?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(200)
-  accountName?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(200)
-  subAccountName?: string;
-
-  @IsBoolean()
-  @IsOptional()
-  isBlacklisted?: boolean;
 
   @IsEnum(RiskRating)
   @IsOptional()
@@ -148,9 +137,9 @@ export class UpdateClientDto {
   @IsOptional()
   kycStatus?: KycStatus;
 
-  @IsUUID()
+  @IsDateString()
   @IsOptional()
-  createdBy?: string;
+  businessRegistrationVerifiedAt?: string;
 
   @IsBoolean()
   @IsOptional()

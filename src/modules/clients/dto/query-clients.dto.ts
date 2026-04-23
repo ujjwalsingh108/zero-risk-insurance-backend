@@ -1,20 +1,28 @@
-import { IsBoolean, IsEnum, IsOptional } from 'class-validator';
-import { ClientType, KycStatus, RiskRating } from '@prisma/client';
+import { IsEnum, IsOptional, IsUUID } from 'class-validator';
+import {
+  ClientStatus,
+  ClientType,
+  RiskRating,
+} from '@prisma/client';
 
 export class QueryClientsDto {
   @IsEnum(ClientType)
   @IsOptional()
   clientType?: ClientType;
 
-  @IsEnum(KycStatus)
+  @IsEnum(ClientStatus)
   @IsOptional()
-  kycStatus?: KycStatus;
+  status?: ClientStatus;
 
   @IsEnum(RiskRating)
   @IsOptional()
-  riskRating?: RiskRating;
+  riskLevel?: RiskRating;
 
-  @IsBoolean()
+  @IsUUID()
   @IsOptional()
-  isActive?: boolean;
+  assignedAgentId?: string;
+
+  @IsUUID()
+  @IsOptional()
+  organizationId?: string;
 }
