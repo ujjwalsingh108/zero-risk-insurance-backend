@@ -25,6 +25,12 @@ export class UsersService {
     return bcrypt.compare(plain, hash);
   }
 
+  async findByEmailWithPassword(email: string): Promise<User | null> {
+    return this.prisma.user.findUnique({
+      where: { email: email.toLowerCase().trim() },
+    });
+  }
+
   private sanitize(user: User): SafeUser {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { passwordHash, ...safe } = user;

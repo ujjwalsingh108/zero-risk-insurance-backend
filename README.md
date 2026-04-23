@@ -68,6 +68,37 @@ cp .env.example .env
 docker compose up -d
 ```
 
+### Postgres with Docker
+
+This project ships with a ready-to-use PostgreSQL service in `docker-compose.yml`.
+
+1. Ensure your `.env` database values match your local Docker setup:
+    - `POSTGRES_USER`
+    - `POSTGRES_PASSWORD`
+    - `POSTGRES_DB`
+    - `POSTGRES_PORT`
+    - `DATABASE_URL`
+2. Start only Postgres:
+
+```bash
+docker compose up -d postgres
+```
+
+3. Verify container health:
+
+```bash
+docker compose ps
+```
+
+4. Apply migrations and generate the Prisma client:
+
+```bash
+pnpm prisma migrate dev --name init
+pnpm prisma generate
+```
+
+If you change DB credentials or port, update `DATABASE_URL` in `.env` to keep Prisma connectivity working.
+
 ### 4. Run migrations & generate Prisma client
 
 ```bash
