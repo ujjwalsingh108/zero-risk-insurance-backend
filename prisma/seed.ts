@@ -6,6 +6,8 @@ type WorldCountry = {
     common: string;
   };
   cca2?: string;
+  independent?: boolean | null;
+  unMember?: boolean;
   idd?: {
     root?: string;
     suffixes?: string[];
@@ -15,6 +17,13 @@ type WorldCountry = {
 
 const prisma = new PrismaClient();
 const countriesData = countries as unknown as WorldCountry[];
+
+function isSovereignCountry(country: WorldCountry): boolean {
+  return country.status === 'officially-assigned'
+    && country.independent === true
+    && country.unMember === true
+    && country.name.common !== 'Vatican City';
+}
 
 function normalizeCallingCode(country: WorldCountry): string | null {
   const root = country.idd?.root;
@@ -34,7 +43,7 @@ function normalizeCallingCode(country: WorldCountry): string | null {
 function buildCountryCodeRows() {
   const rows = countriesData
     .filter((country) => {
-      return country.status === 'officially-assigned'
+      return isSovereignCountry(country)
         && Boolean(normalizeCallingCode(country));
     })
     .map((country) => {
