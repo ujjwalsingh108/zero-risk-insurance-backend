@@ -187,7 +187,9 @@ pnpm prisma migrate dev # Create and apply a new migration
 | `DATABASE_URL` | Prisma connection string | `postgresql://user:pass@localhost:5432/db` |
 | `PORT` | HTTP port | `3000` |
 | `JWT_SECRET` | Secret for signing JWTs | min 32 chars |
-| `JWT_EXPIRES_IN` | Token TTL | `7d` |
+| `JWT_EXPIRES_IN` | Access token TTL | `15m` |
+| `JWT_REFRESH_SECRET` | Secret for signing refresh JWTs | min 32 chars |
+| `JWT_REFRESH_EXPIRES_IN` | Refresh token TTL | `7d` |
 
 See [.env.example](.env.example) for the full list.
 

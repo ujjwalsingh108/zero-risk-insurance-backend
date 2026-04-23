@@ -20,7 +20,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
           configService.get<string>('JWT_SECRET') ??
           'change_me_to_a_long_random_secret_in_production',
         signOptions: {
-          expiresIn: configService.get<string>('JWT_EXPIRES_IN') ?? '7d',
+          expiresIn: configService.get<string>('JWT_EXPIRES_IN') ?? '15m',
         },
       }),
     }),
