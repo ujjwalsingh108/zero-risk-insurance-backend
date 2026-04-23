@@ -143,3 +143,14 @@ model Client {
 
   @@map("clients")
 }
+
+model CountryCode {
+  id        String   @id @default(uuid())
+  label     String   @unique
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([value])
+  @@map("country_codes")
+}
