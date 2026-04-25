@@ -15,6 +15,12 @@ export class UpdateUserDto {
   email?: string;
 
   @IsString()
+  @MinLength(8)
+  @MaxLength(20)
+  @IsOptional()
+  phone?: string;
+
+  @IsString()
   @MinLength(1)
   @MaxLength(100)
   @IsOptional()

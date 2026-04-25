@@ -112,6 +112,17 @@ enum DocumentAlertType {
   MISSING @map("missing")
 }
 
+enum OtpPurpose {
+  SIGNUP
+  PASSWORD_RESET
+  LOGIN_2FA
+}
+
+enum OtpChannel {
+  EMAIL
+  SMS
+}
+
 // ---------------------------------------------------------------------------
 // Models
 // ---------------------------------------------------------------------------
@@ -119,6 +130,7 @@ enum DocumentAlertType {
 model User {
   id                      String                  @id @default(uuid())
   email                   String                  @unique
+  phone                   String?                 @unique
   passwordHash            String
   refreshTokenHash        String?
   firstName               String
@@ -136,6 +148,7 @@ model User {
   updatedAt               DateTime                @updatedAt
 
   @@index([email])
+  @@index([phone])
   @@map("users")
 }
 
@@ -457,4 +470,37 @@ model CountryCode {
 
   @@index([value])
   @@map("country_codes")
+}
+
+model OtpCode {
+  id          String     @id @default(uuid())
+  purpose     OtpPurpose
+  channel     OtpChannel
+  email       String?
+  phone       String?
+  codeHash    String     @map("code_hash")
+  expiresAt   DateTime   @map("expires_at")
+  attempts    Int        @default(0)
+  maxAttempts Int        @default(5) @map("max_attempts")
+  consumedAt  DateTime?  @map("consumed_at")
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  @@index([purpose, email, createdAt])
+  @@index([purpose, phone, createdAt])
+  @@index([expiresAt])
+  @@map("otp_codes")
+}
+
+model OtpVerification {
+  id         String     @id @default(uuid())
+  purpose    OtpPurpose
+  email      String?
+  phone      String?
+  expiresAt  DateTime   @map("expires_at")
+  consumedAt DateTime?  @map("consumed_at")
+  createdAt  DateTime   @default(now()) @map("created_at")
+
+  @@index([purpose, email, expiresAt])
+  @@index([purpose, phone, expiresAt])
+  @@map("otp_verifications")
 }
