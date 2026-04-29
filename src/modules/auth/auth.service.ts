@@ -45,16 +45,45 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
-    const user = await this.usersService.findByEmailWithPassword(dto.email);
+    const normalizedEmail = dto.email.toLowerCase().trim();
+    let user = await this.usersService.findByEmailWithPassword(normalizedEmail);
+    const demoPassword = this.getDemoAdminPassword();
+    const isDemoAdminLogin = this.shouldBootstrapDemoAdmin(normalizedEmail)
+      && dto.password === demoPassword;
+
+    if (!user && isDemoAdminLogin) {
+      await this.usersService.create({
+        email: normalizedEmail,
+        password: demoPassword,
+        firstName: this.getDemoAdminFirstName(),
+        lastName: this.getDemoAdminLastName(),
+        role: UserRole.ADMIN,
+      });
+
+      user = await this.usersService.findByEmailWithPassword(normalizedEmail);
+    }
 
     if (!user || !user.isActive) {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const valid = await this.usersService.verifyPassword(
+    let valid = await this.usersService.verifyPassword(
       dto.password,
       user.passwordHash,
     );
+
+    if (!valid && isDemoAdminLogin) {
+      await this.usersService.updatePasswordByIdentifier({
+        email: normalizedEmail,
+        newPassword: demoPassword,
+      });
+
+      const updatedUser = await this.usersService.findByEmailWithPassword(normalizedEmail);
+      if (updatedUser) {
+        user = updatedUser;
+        valid = await this.usersService.verifyPassword(dto.password, user.passwordHash);
+      }
+    }
 
     if (!valid) {
       throw new UnauthorizedException('Invalid email or password');
@@ -175,5 +204,33 @@ export class AuthService {
 
   private getRefreshExpiresIn(): string {
     return this.configService.get<string>('JWT_REFRESH_EXPIRES_IN') ?? '7d';
+  }
+
+  private shouldBootstrapDemoAdmin(email: string): boolean {
+    const environment = this.configService.get<string>('NODE_ENV') ?? 'development';
+
+    if (environment === 'production') {
+      return false;
+    }
+
+    return email === this.getDemoAdminEmail();
+  }
+
+  private getDemoAdminEmail(): string {
+    return (this.configService.get<string>('DEMO_ADMIN_EMAIL') ?? 'admin@zerorisk.mu')
+      .toLowerCase()
+      .trim();
+  }
+
+  private getDemoAdminFirstName(): string {
+    return this.configService.get<string>('DEMO_ADMIN_FIRST_NAME') ?? 'Demo';
+  }
+
+  private getDemoAdminLastName(): string {
+    return this.configService.get<string>('DEMO_ADMIN_LAST_NAME') ?? 'Admin';
+  }
+
+  private getDemoAdminPassword(): string {
+    return this.configService.get<string>('DEMO_ADMIN_PASSWORD') ?? 'Admin@123';
   }
 }
