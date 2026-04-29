@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { OtpPurpose, User, UserRole } from '@prisma/client';
@@ -38,21 +38,10 @@ export class AuthService {
   }
 
   async register(dto: RegisterDto) {
-    const verified = await this.otpService.consumeVerification(OtpPurpose.SIGNUP, {
-      email: dto.email,
-      phone: dto.phone,
-    });
-
-    if (!verified) {
-      throw new UnauthorizedException('OTP verification required for signup');
-    }
-
-    const user = await this.usersService.create({
-      ...dto,
-      role: UserRole.CUSTOMER,
-    });
-
-    return this.issueTokens(user);
+    void dto;
+    throw new ForbiddenException(
+      'Self-signup is disabled. Please contact an administrator for an invite.',
+    );
   }
 
   async login(dto: LoginDto) {
@@ -69,24 +58,6 @@ export class AuthService {
 
     if (!valid) {
       throw new UnauthorizedException('Invalid email or password');
-    }
-
-    if (!user.phone) {
-      throw new UnauthorizedException('User phone is required for SMS OTP login');
-    }
-
-    const verified = await this.otpService.consumeVerification(OtpPurpose.LOGIN_2FA, {
-      email: user.email,
-      phone: user.phone,
-    });
-
-    if (!verified) {
-      await this.otpService.sendOtp({
-        purpose: OtpPurpose.LOGIN_2FA,
-        email: user.email,
-        phone: user.phone,
-      });
-      throw new UnauthorizedException('OTP verification required. Code sent via SMS');
     }
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
