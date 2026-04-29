@@ -13,14 +13,23 @@ import {
   Query,
 } from '@nestjs/common';
 import { ClientsService } from './clients.service';
+import { CreateClientDocumentDto } from './dto/create-client-document.dto';
 import { CreateClientDto } from './dto/create-client.dto';
+import { CreateDocumentAlertDto } from './dto/create-document-alert.dto';
+import { CreateDocumentVerificationDto } from './dto/create-document-verification.dto';
+import { CreateKycRecordDto } from './dto/create-kyc-record.dto';
 import { LinkKycDocumentDto } from './dto/link-kyc-document.dto';
 import { QueryClientsDto } from './dto/query-clients.dto';
+import { UpdateClientDocumentDto } from './dto/update-client-document.dto';
 import { UpdateClientDto } from './dto/update-client.dto';
+import { UpdateDocumentAlertDto } from './dto/update-document-alert.dto';
+import { UpdateKycRecordDto } from './dto/update-kyc-record.dto';
 
 @Controller('clients')
 export class ClientsController {
   constructor(private readonly clientsService: ClientsService) {}
+
+  // ── Core CRUD ─────────────────────────────────────────────────────────────
 
   // POST /api/v1/clients
   @Post()
@@ -29,7 +38,7 @@ export class ClientsController {
     return this.clientsService.create(dto);
   }
 
-  // GET /api/v1/clients?clientType=INDIVIDUAL&kycStatus=PENDING
+  // GET /api/v1/clients?clientType=INDIVIDUAL&status=ACTIVE
   @Get()
   findAll(@Query() query: QueryClientsDto) {
     return this.clientsService.findAll(query);
@@ -57,6 +66,53 @@ export class ClientsController {
     return this.clientsService.remove(id);
   }
 
+  // ── KYC Records sub-resource ──────────────────────────────────────────────
+
+  // POST /api/v1/clients/:clientId/kyc-records
+  @Post(':clientId/kyc-records')
+  @HttpCode(HttpStatus.CREATED)
+  addKycRecord(
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Body() dto: CreateKycRecordDto,
+  ) {
+    return this.clientsService.addKycRecord(clientId, dto);
+  }
+
+  // GET /api/v1/clients/:clientId/kyc-records
+  @Get(':clientId/kyc-records')
+  listKycRecords(@Param('clientId', ParseUUIDPipe) clientId: string) {
+    return this.clientsService.listKycRecords(clientId);
+  }
+
+  // GET /api/v1/clients/:clientId/kyc-records/:kycId
+  @Get(':clientId/kyc-records/:kycId')
+  findOneKycRecord(
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Param('kycId', ParseUUIDPipe) kycId: string,
+  ) {
+    return this.clientsService.findOneKycRecord(clientId, kycId);
+  }
+
+  // PATCH /api/v1/clients/:clientId/kyc-records/:kycId
+  @Patch(':clientId/kyc-records/:kycId')
+  updateKycRecord(
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Param('kycId', ParseUUIDPipe) kycId: string,
+    @Body() dto: UpdateKycRecordDto,
+  ) {
+    return this.clientsService.updateKycRecord(clientId, kycId, dto);
+  }
+
+  // DELETE /api/v1/clients/:clientId/kyc-records/:kycId
+  @Delete(':clientId/kyc-records/:kycId')
+  @HttpCode(HttpStatus.OK)
+  removeKycRecord(
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Param('kycId', ParseUUIDPipe) kycId: string,
+  ) {
+    return this.clientsService.removeKycRecord(clientId, kycId);
+  }
+
   // POST /api/v1/clients/:clientId/kyc-records/:kycId/document-links
   @Post(':clientId/kyc-records/:kycId/document-links')
   @HttpCode(HttpStatus.CREATED)
@@ -70,5 +126,98 @@ export class ClientsController {
     }
 
     return this.clientsService.linkKycDocument(clientId, kycId, dto.documentId);
+  }
+
+  // ── Client Documents sub-resource ─────────────────────────────────────────
+
+  // POST /api/v1/clients/:clientId/documents
+  @Post(':clientId/documents')
+  @HttpCode(HttpStatus.CREATED)
+  addDocument(
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Body() dto: CreateClientDocumentDto,
+  ) {
+    return this.clientsService.addDocument(clientId, dto);
+  }
+
+  // GET /api/v1/clients/:clientId/documents
+  @Get(':clientId/documents')
+  listDocuments(@Param('clientId', ParseUUIDPipe) clientId: string) {
+    return this.clientsService.listDocuments(clientId);
+  }
+
+  // GET /api/v1/clients/:clientId/documents/:documentId
+  @Get(':clientId/documents/:documentId')
+  findOneDocument(
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Param('documentId', ParseUUIDPipe) documentId: string,
+  ) {
+    return this.clientsService.findOneDocument(clientId, documentId);
+  }
+
+  // PATCH /api/v1/clients/:clientId/documents/:documentId
+  @Patch(':clientId/documents/:documentId')
+  updateDocument(
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Param('documentId', ParseUUIDPipe) documentId: string,
+    @Body() dto: UpdateClientDocumentDto,
+  ) {
+    return this.clientsService.updateDocument(clientId, documentId, dto);
+  }
+
+  // DELETE /api/v1/clients/:clientId/documents/:documentId
+  @Delete(':clientId/documents/:documentId')
+  @HttpCode(HttpStatus.OK)
+  removeDocument(
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Param('documentId', ParseUUIDPipe) documentId: string,
+  ) {
+    return this.clientsService.removeDocument(clientId, documentId);
+  }
+
+  // ── Document Verifications sub-resource ───────────────────────────────────
+
+  // POST /api/v1/clients/:clientId/documents/:documentId/verifications
+  @Post(':clientId/documents/:documentId/verifications')
+  @HttpCode(HttpStatus.CREATED)
+  addVerification(
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Param('documentId', ParseUUIDPipe) documentId: string,
+    @Body() dto: CreateDocumentVerificationDto,
+  ) {
+    return this.clientsService.addVerification(clientId, documentId, dto);
+  }
+
+  // GET /api/v1/clients/:clientId/documents/:documentId/verifications
+  @Get(':clientId/documents/:documentId/verifications')
+  listVerifications(
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Param('documentId', ParseUUIDPipe) documentId: string,
+  ) {
+    return this.clientsService.listVerifications(clientId, documentId);
+  }
+
+  // ── Document Alerts sub-resource ──────────────────────────────────────────
+
+  // POST /api/v1/clients/:clientId/documents/:documentId/alerts
+  @Post(':clientId/documents/:documentId/alerts')
+  @HttpCode(HttpStatus.CREATED)
+  addAlert(
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Param('documentId', ParseUUIDPipe) documentId: string,
+    @Body() dto: CreateDocumentAlertDto,
+  ) {
+    return this.clientsService.addAlert(clientId, documentId, dto);
+  }
+
+  // PATCH /api/v1/clients/:clientId/documents/:documentId/alerts/:alertId
+  @Patch(':clientId/documents/:documentId/alerts/:alertId')
+  updateAlert(
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Param('documentId', ParseUUIDPipe) documentId: string,
+    @Param('alertId', ParseUUIDPipe) alertId: string,
+    @Body() dto: UpdateDocumentAlertDto,
+  ) {
+    return this.clientsService.updateAlert(clientId, documentId, alertId, dto);
   }
 }

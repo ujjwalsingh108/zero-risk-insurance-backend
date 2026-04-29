@@ -10,9 +10,16 @@ import {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { CreateClientDocumentDto } from './dto/create-client-document.dto';
 import { CreateClientDto } from './dto/create-client.dto';
+import { CreateDocumentAlertDto } from './dto/create-document-alert.dto';
+import { CreateDocumentVerificationDto } from './dto/create-document-verification.dto';
+import { CreateKycRecordDto } from './dto/create-kyc-record.dto';
 import { QueryClientsDto } from './dto/query-clients.dto';
+import { UpdateClientDocumentDto } from './dto/update-client-document.dto';
 import { UpdateClientDto } from './dto/update-client.dto';
+import { UpdateDocumentAlertDto } from './dto/update-document-alert.dto';
+import { UpdateKycRecordDto } from './dto/update-kyc-record.dto';
 
 const clientInclude = {
   individualDetails: true,
@@ -542,5 +549,202 @@ export class ClientsService {
     await this.prisma.client.delete({ where: { id } });
 
     return { message: `Client "${id}" deleted successfully` };
+  }
+
+  // ── KYC Records sub-resource ──────────────────────────────────────────────
+
+  private kycInclude = {
+    documents: true,
+    documentLinks: { include: { document: true } },
+  } as const;
+
+  async addKycRecord(clientId: string, dto: CreateKycRecordDto) {
+    await this.findOne(clientId);
+    return this.prisma.kycRecord.create({
+      data: {
+        client: { connect: { id: clientId } },
+        status: dto.status,
+        riskFlag: dto.riskFlag,
+        verifier: dto.verifiedBy ? { connect: { id: dto.verifiedBy } } : undefined,
+        verifiedAt: dto.verifiedAt ? new Date(dto.verifiedAt) : undefined,
+        remarks: dto.remarks,
+      },
+      include: this.kycInclude,
+    });
+  }
+
+  async listKycRecords(clientId: string) {
+    await this.findOne(clientId);
+    return this.prisma.kycRecord.findMany({
+      where: { clientId },
+      include: this.kycInclude,
+      orderBy: { id: 'desc' },
+    });
+  }
+
+  async findOneKycRecord(clientId: string, kycId: string) {
+    const kyc = await this.prisma.kycRecord.findUnique({
+      where: { id: kycId },
+      include: this.kycInclude,
+    });
+    if (!kyc || kyc.clientId !== clientId) {
+      throw new NotFoundException(`KYC record "${kycId}" not found for client "${clientId}"`);
+    }
+    return kyc;
+  }
+
+  async updateKycRecord(clientId: string, kycId: string, dto: UpdateKycRecordDto) {
+    await this.findOneKycRecord(clientId, kycId);
+    return this.prisma.kycRecord.update({
+      where: { id: kycId },
+      data: {
+        status: dto.status,
+        riskFlag: dto.riskFlag,
+        verifier: dto.verifiedBy ? { connect: { id: dto.verifiedBy } } : undefined,
+        verifiedAt: dto.verifiedAt ? new Date(dto.verifiedAt) : undefined,
+        remarks: dto.remarks,
+      },
+      include: this.kycInclude,
+    });
+  }
+
+  async removeKycRecord(clientId: string, kycId: string): Promise<{ message: string }> {
+    await this.findOneKycRecord(clientId, kycId);
+    await this.prisma.kycRecord.delete({ where: { id: kycId } });
+    return { message: `KYC record "${kycId}" deleted successfully` };
+  }
+
+  // ── Client Documents sub-resource ─────────────────────────────────────────
+
+  private documentInclude = {
+    verifications: true,
+    alerts: true,
+    kycLinks: true,
+  } as const;
+
+  async addDocument(clientId: string, dto: CreateClientDocumentDto) {
+    await this.findOne(clientId);
+    return this.prisma.clientDocument.create({
+      data: {
+        client: { connect: { id: clientId } },
+        documentType: dto.documentType,
+        category: dto.category,
+        fileName: dto.fileName,
+        fileUrl: dto.fileUrl,
+        mimeType: dto.mimeType,
+        fileSize: dto.fileSize,
+        issueDate: dto.issueDate ? new Date(dto.issueDate) : undefined,
+        expiryDate: dto.expiryDate ? new Date(dto.expiryDate) : undefined,
+        status: dto.status,
+        isVerified: dto.isVerified,
+        uploader: dto.uploadedBy ? { connect: { id: dto.uploadedBy } } : undefined,
+      },
+      include: this.documentInclude,
+    });
+  }
+
+  async listDocuments(clientId: string) {
+    await this.findOne(clientId);
+    return this.prisma.clientDocument.findMany({
+      where: { clientId },
+      include: this.documentInclude,
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async findOneDocument(clientId: string, documentId: string) {
+    const doc = await this.prisma.clientDocument.findUnique({
+      where: { id: documentId },
+      include: this.documentInclude,
+    });
+    if (!doc || doc.clientId !== clientId) {
+      throw new NotFoundException(`Document "${documentId}" not found for client "${clientId}"`);
+    }
+    return doc;
+  }
+
+  async updateDocument(clientId: string, documentId: string, dto: UpdateClientDocumentDto) {
+    await this.findOneDocument(clientId, documentId);
+    return this.prisma.clientDocument.update({
+      where: { id: documentId },
+      data: {
+        documentType: dto.documentType,
+        category: dto.category,
+        fileName: dto.fileName,
+        fileUrl: dto.fileUrl,
+        mimeType: dto.mimeType,
+        fileSize: dto.fileSize,
+        issueDate: dto.issueDate ? new Date(dto.issueDate) : undefined,
+        expiryDate: dto.expiryDate ? new Date(dto.expiryDate) : undefined,
+        status: dto.status,
+        isVerified: dto.isVerified,
+        uploader: dto.uploadedBy ? { connect: { id: dto.uploadedBy } } : undefined,
+      },
+      include: this.documentInclude,
+    });
+  }
+
+  async removeDocument(clientId: string, documentId: string): Promise<{ message: string }> {
+    await this.findOneDocument(clientId, documentId);
+    await this.prisma.clientDocument.delete({ where: { id: documentId } });
+    return { message: `Document "${documentId}" deleted successfully` };
+  }
+
+  // ── Document Verifications sub-resource ───────────────────────────────────
+
+  async addVerification(
+    clientId: string,
+    documentId: string,
+    dto: CreateDocumentVerificationDto,
+  ) {
+    await this.findOneDocument(clientId, documentId);
+    return this.prisma.documentVerification.create({
+      data: {
+        document: { connect: { id: documentId } },
+        status: dto.status,
+        verifier: dto.verifiedBy ? { connect: { id: dto.verifiedBy } } : undefined,
+        verifiedAt: dto.verifiedAt ? new Date(dto.verifiedAt) : undefined,
+        remarks: dto.remarks,
+      },
+    });
+  }
+
+  async listVerifications(clientId: string, documentId: string) {
+    await this.findOneDocument(clientId, documentId);
+    return this.prisma.documentVerification.findMany({
+      where: { documentId },
+      orderBy: { verifiedAt: 'desc' },
+    });
+  }
+
+  // ── Document Alerts sub-resource ──────────────────────────────────────────
+
+  async addAlert(clientId: string, documentId: string, dto: CreateDocumentAlertDto) {
+    await this.findOneDocument(clientId, documentId);
+    return this.prisma.documentAlert.create({
+      data: {
+        document: { connect: { id: documentId } },
+        alertType: dto.alertType,
+        alertDate: new Date(dto.alertDate),
+        isResolved: dto.isResolved ?? false,
+      },
+    });
+  }
+
+  async updateAlert(
+    clientId: string,
+    documentId: string,
+    alertId: string,
+    dto: UpdateDocumentAlertDto,
+  ) {
+    await this.findOneDocument(clientId, documentId);
+    const alert = await this.prisma.documentAlert.findUnique({ where: { id: alertId } });
+    if (!alert || alert.documentId !== documentId) {
+      throw new NotFoundException(`Alert "${alertId}" not found for document "${documentId}"`);
+    }
+    return this.prisma.documentAlert.update({
+      where: { id: alertId },
+      data: { isResolved: dto.isResolved },
+    });
   }
 }
