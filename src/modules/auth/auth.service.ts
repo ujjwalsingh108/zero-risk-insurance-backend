@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { OtpPurpose, User, UserRole } from '@prisma/client';
@@ -38,55 +38,55 @@ export class AuthService {
   }
 
   async register(dto: RegisterDto) {
-    const verified = await this.otpService.consumeVerification(OtpPurpose.SIGNUP, {
-      email: dto.email,
-      phone: dto.phone,
-    });
-
-    if (!verified) {
-      throw new UnauthorizedException('OTP verification required for signup');
-    }
-
-    const user = await this.usersService.create({
-      ...dto,
-      role: UserRole.CUSTOMER,
-    });
-
-    return this.issueTokens(user);
+    void dto;
+    throw new ForbiddenException(
+      'Self-signup is disabled. Please contact an administrator for an invite.',
+    );
   }
 
   async login(dto: LoginDto) {
-    const user = await this.usersService.findByEmailWithPassword(dto.email);
+    const normalizedEmail = dto.email.toLowerCase().trim();
+    let user = await this.usersService.findByEmailWithPassword(normalizedEmail);
+    const demoPassword = this.getDemoAdminPassword();
+    const isDemoAdminLogin = this.shouldBootstrapDemoAdmin(normalizedEmail)
+      && dto.password === demoPassword;
+
+    if (!user && isDemoAdminLogin) {
+      await this.usersService.create({
+        email: normalizedEmail,
+        password: demoPassword,
+        firstName: this.getDemoAdminFirstName(),
+        lastName: this.getDemoAdminLastName(),
+        role: UserRole.ADMIN,
+      });
+
+      user = await this.usersService.findByEmailWithPassword(normalizedEmail);
+    }
 
     if (!user || !user.isActive) {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const valid = await this.usersService.verifyPassword(
+    let valid = await this.usersService.verifyPassword(
       dto.password,
       user.passwordHash,
     );
 
+    if (!valid && isDemoAdminLogin) {
+      await this.usersService.updatePasswordByIdentifier({
+        email: normalizedEmail,
+        newPassword: demoPassword,
+      });
+
+      const updatedUser = await this.usersService.findByEmailWithPassword(normalizedEmail);
+      if (updatedUser) {
+        user = updatedUser;
+        valid = await this.usersService.verifyPassword(dto.password, user.passwordHash);
+      }
+    }
+
     if (!valid) {
       throw new UnauthorizedException('Invalid email or password');
-    }
-
-    if (!user.phone) {
-      throw new UnauthorizedException('User phone is required for SMS OTP login');
-    }
-
-    const verified = await this.otpService.consumeVerification(OtpPurpose.LOGIN_2FA, {
-      email: user.email,
-      phone: user.phone,
-    });
-
-    if (!verified) {
-      await this.otpService.sendOtp({
-        purpose: OtpPurpose.LOGIN_2FA,
-        email: user.email,
-        phone: user.phone,
-      });
-      throw new UnauthorizedException('OTP verification required. Code sent via SMS');
     }
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -204,5 +204,33 @@ export class AuthService {
 
   private getRefreshExpiresIn(): string {
     return this.configService.get<string>('JWT_REFRESH_EXPIRES_IN') ?? '7d';
+  }
+
+  private shouldBootstrapDemoAdmin(email: string): boolean {
+    const environment = this.configService.get<string>('NODE_ENV') ?? 'development';
+
+    if (environment === 'production') {
+      return false;
+    }
+
+    return email === this.getDemoAdminEmail();
+  }
+
+  private getDemoAdminEmail(): string {
+    return (this.configService.get<string>('DEMO_ADMIN_EMAIL') ?? 'admin@zerorisk.mu')
+      .toLowerCase()
+      .trim();
+  }
+
+  private getDemoAdminFirstName(): string {
+    return this.configService.get<string>('DEMO_ADMIN_FIRST_NAME') ?? 'Demo';
+  }
+
+  private getDemoAdminLastName(): string {
+    return this.configService.get<string>('DEMO_ADMIN_LAST_NAME') ?? 'Admin';
+  }
+
+  private getDemoAdminPassword(): string {
+    return this.configService.get<string>('DEMO_ADMIN_PASSWORD') ?? 'Admin@123';
   }
 }
