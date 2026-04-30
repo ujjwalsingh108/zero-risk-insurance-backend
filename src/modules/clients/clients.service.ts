@@ -297,14 +297,14 @@ export class ClientsService {
       };
     }
 
-    if (dto.addresses) {
+    if (dto.addresses && dto.addresses.length > 0) {
       data.addresses = {
         deleteMany: {},
         create: dto.addresses,
       };
     }
 
-    if (dto.contacts) {
+    if (dto.contacts && dto.contacts.length > 0) {
       data.contacts = {
         deleteMany: {},
         create: dto.contacts.map((contact) => ({
@@ -314,7 +314,7 @@ export class ClientsService {
       };
     }
 
-    if (dto.relationships) {
+    if (dto.relationships && dto.relationships.length > 0) {
       data.relationships = {
         deleteMany: {},
         create: dto.relationships.map((relationship) => ({
@@ -324,7 +324,7 @@ export class ClientsService {
       };
     }
 
-    if (dto.agentAssignments) {
+    if (dto.agentAssignments && dto.agentAssignments.length > 0) {
       data.agentAssignments = {
         deleteMany: {},
         create: dto.agentAssignments.map((assignment) => ({
@@ -336,7 +336,7 @@ export class ClientsService {
       };
     }
 
-    if (dto.kycRecords) {
+    if (dto.kycRecords && dto.kycRecords.length > 0) {
       data.kycRecords = {
         deleteMany: {},
         create: dto.kycRecords.map((kyc) => ({
@@ -361,7 +361,7 @@ export class ClientsService {
       };
     }
 
-    if (dto.riskAssessments) {
+    if (dto.riskAssessments && dto.riskAssessments.length > 0) {
       data.riskAssessments = {
         deleteMany: {},
         create: dto.riskAssessments.map((assessment) => ({
@@ -375,7 +375,7 @@ export class ClientsService {
       };
     }
 
-    if (dto.riskFactorValues) {
+    if (dto.riskFactorValues && dto.riskFactorValues.length > 0) {
       data.riskFactorValues = {
         deleteMany: {},
         create: dto.riskFactorValues.map((riskValue) => ({
@@ -386,7 +386,7 @@ export class ClientsService {
       };
     }
 
-    if (dto.documents) {
+    if (dto.documents && dto.documents.length > 0) {
       data.documents = {
         deleteMany: {},
         create: dto.documents.map((document) => ({
