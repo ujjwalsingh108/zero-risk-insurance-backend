@@ -421,31 +421,6 @@ export class CreateClientDto {
   })
   clientType: ClientType;
 
-  @IsUUID()
-  @IsOptional()
-  organizationId?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(120)
-  source?: string;
-
-  @IsEnum(ClientStatus)
-  @IsOptional()
-  status?: ClientStatus;
-
-  @IsEnum(RiskRating)
-  @IsOptional()
-  riskLevel?: RiskRating;
-
-  @IsNumber()
-  @IsOptional()
-  riskScore?: number;
-
-  @IsString()
-  @IsOptional()
-  assignedAgentId?: string;
-
   @ValidateNested()
   @Type(() => ClientIndividualDetailsDto)
   @IsOptional()
@@ -473,55 +448,4 @@ export class CreateClientDto {
   @Type(() => ClientRelationshipDto)
   @IsOptional()
   relationships?: ClientRelationshipDto[];
-
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ClientAgentAssignmentDto)
-  @IsOptional()
-  agentAssignments?: ClientAgentAssignmentDto[];
-
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => KycRecordInputDto)
-  @IsOptional()
-  kycRecords?: KycRecordInputDto[];
-
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => RiskAssessmentInputDto)
-  @IsOptional()
-  riskAssessments?: RiskAssessmentInputDto[];
-
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ClientRiskFactorValueInputDto)
-  @IsOptional()
-  riskFactorValues?: ClientRiskFactorValueInputDto[];
-
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ClientDocumentInputDto)
-  @IsOptional()
-  documents?: ClientDocumentInputDto[];
-
-  // Backward compatibility: keep these accepted but unused in normalized model.
-  @IsString()
-  @IsOptional()
-  @MinLength(1)
-  @MaxLength(100)
-  firstName?: string;
-
-  @IsString()
-  @IsOptional()
-  @MinLength(1)
-  @MaxLength(100)
-  lastName?: string;
-
-  @IsEnum(RiskRating)
-  @IsOptional()
-  riskRating?: RiskRating;
-
-  @IsEnum(KycStatus)
-  @IsOptional()
-  kycStatus?: KycStatus;
 }

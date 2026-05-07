@@ -3,21 +3,31 @@ import {
   ConflictException,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
-  Client,
+  ClientDocumentStatus,
   ClientType,
+  DocumentCategory,
+  DocumentReviewStatus,
   Prisma,
+  UserRole,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
 import { CreateClientDocumentDto } from './dto/create-client-document.dto';
 import { CreateClientDto } from './dto/create-client.dto';
 import { CreateDocumentAlertDto } from './dto/create-document-alert.dto';
 import { CreateDocumentVerificationDto } from './dto/create-document-verification.dto';
+import {
+  CreateKycActionDto,
+  KycActionDocumentStatus,
+} from './dto/create-kyc-action.dto';
 import { CreateKycRecordDto } from './dto/create-kyc-record.dto';
 import { QueryClientsDto } from './dto/query-clients.dto';
 import { UpdateClientDocumentDto } from './dto/update-client-document.dto';
 import { UpdateClientDto } from './dto/update-client.dto';
+import { UpdateClientWorkflowDto } from './dto/update-client-workflow.dto';
 import { UpdateDocumentAlertDto } from './dto/update-document-alert.dto';
 import { UpdateKycRecordDto } from './dto/update-kyc-record.dto';
 
@@ -94,18 +104,62 @@ export class ClientsService {
     return value ? new Date(value) : undefined;
   }
 
+  private assertWorkflowAccess(user: AuthenticatedUser): void {
+    if (user.role !== UserRole.ADMIN && user.role !== UserRole.AGENT) {
+      throw new ForbiddenException('Only ADMIN or AGENT users can perform this action');
+    }
+  }
+
+  private mapKycActionDocumentStatus(
+    status?: KycActionDocumentStatus,
+  ): ClientDocumentStatus {
+    switch (status) {
+      case KycActionDocumentStatus.VERIFIED:
+        return ClientDocumentStatus.ACTIVE;
+      case KycActionDocumentStatus.REJECTED:
+        return ClientDocumentStatus.REJECTED;
+      case KycActionDocumentStatus.PENDING:
+      default:
+        return ClientDocumentStatus.PENDING;
+    }
+  }
+
+  private mapKycActionVerificationStatus(
+    status?: KycActionDocumentStatus,
+  ): DocumentReviewStatus {
+    switch (status) {
+      case KycActionDocumentStatus.VERIFIED:
+        return DocumentReviewStatus.APPROVED;
+      case KycActionDocumentStatus.REJECTED:
+        return DocumentReviewStatus.REJECTED;
+      case KycActionDocumentStatus.PENDING:
+      default:
+        return DocumentReviewStatus.PENDING;
+    }
+  }
+
+  private assertKycDocumentTypeAllowed(clientType: ClientType, documentType: string): void {
+    const normalized = documentType.trim().toLowerCase();
+    const allowedByClientType: Record<ClientType, string[]> = {
+      [ClientType.INDIVIDUAL]: ['nic', 'passport', 'driving_license'],
+      [ClientType.CORPORATE]: [
+        'brn_certificate',
+        'vat_certificate',
+        'moa',
+        'shareholder_register',
+      ],
+    };
+
+    if (!allowedByClientType[clientType].includes(normalized)) {
+      throw new BadRequestException(
+        `documentType "${documentType}" is not valid for ${clientType} clients`,
+      );
+    }
+  }
+
   private buildCreateData(dto: CreateClientDto): Prisma.ClientCreateInput {
     return {
-      organizationId: dto.organizationId,
       clientType: dto.clientType,
-      source: dto.source,
-      status: dto.status,
-      riskLevel: dto.riskLevel ?? dto.riskRating,
-      riskScore: dto.riskScore,
-      assignedAgent: dto.assignedAgentId
-        ? { connect: { id: dto.assignedAgentId } }
-        : undefined,
-
       individualDetails: dto.individualDetails
         ? {
             create: {
@@ -148,121 +202,12 @@ export class ClientsService {
             })),
           }
         : undefined,
-
-      agentAssignments: dto.agentAssignments?.length
-        ? {
-            create: dto.agentAssignments.map((assignment) => ({
-              agent: { connect: { id: assignment.agentId } },
-              assignedAt: this.toDate(assignment.assignedAt),
-              unassignedAt: this.toDate(assignment.unassignedAt),
-              isActive: assignment.isActive,
-            })),
-          }
-        : undefined,
-
-      kycRecords: dto.kycRecords?.length
-        ? {
-            create: dto.kycRecords.map((kyc) => ({
-              status: kyc.status,
-              riskFlag: kyc.riskFlag,
-              verifier: kyc.verifiedBy
-                ? { connect: { id: kyc.verifiedBy } }
-                : undefined,
-              verifiedAt: this.toDate(kyc.verifiedAt),
-              remarks: kyc.remarks,
-              documents: kyc.documents?.length
-                ? {
-                    create: kyc.documents.map((doc) => ({
-                      documentType: doc.documentType,
-                      documentUrl: doc.documentUrl,
-                      status: doc.status,
-                      uploadedAt: this.toDate(doc.uploadedAt),
-                    })),
-                  }
-                : undefined,
-            })),
-          }
-        : undefined,
-
-      riskAssessments: dto.riskAssessments?.length
-        ? {
-            create: dto.riskAssessments.map((assessment) => ({
-              score: assessment.score,
-              riskLevel: assessment.riskLevel,
-              assessedAt: this.toDate(assessment.assessedAt),
-              assessor: assessment.assessedBy
-                ? { connect: { id: assessment.assessedBy } }
-                : undefined,
-            })),
-          }
-        : undefined,
-
-      riskFactorValues: dto.riskFactorValues?.length
-        ? {
-            create: dto.riskFactorValues.map((riskValue) => ({
-              riskFactor: { connect: { id: riskValue.riskFactorId } },
-              value: riskValue.value,
-              score: riskValue.score,
-            })),
-          }
-        : undefined,
-
-      documents: dto.documents?.length
-        ? {
-            create: dto.documents.map((document) => ({
-              documentType: document.documentType,
-              category: document.category,
-              fileName: document.fileName,
-              fileUrl: document.fileUrl,
-              mimeType: document.mimeType,
-              fileSize: document.fileSize,
-              issueDate: this.toDate(document.issueDate),
-              expiryDate: this.toDate(document.expiryDate),
-              status: document.status,
-              isVerified: document.isVerified,
-              uploader: document.uploadedBy
-                ? { connect: { id: document.uploadedBy } }
-                : undefined,
-              verifications: document.verifications?.length
-                ? {
-                    create: document.verifications.map((verification) => ({
-                      status: verification.status,
-                      verifier: verification.verifiedBy
-                        ? { connect: { id: verification.verifiedBy } }
-                        : undefined,
-                      verifiedAt: this.toDate(verification.verifiedAt),
-                      remarks: verification.remarks,
-                    })),
-                  }
-                : undefined,
-              alerts: document.alerts?.length
-                ? {
-                    create: document.alerts.map((alert) => ({
-                      alertType: alert.alertType,
-                      alertDate: new Date(alert.alertDate),
-                      isResolved: alert.isResolved,
-                    })),
-                  }
-                : undefined,
-            })),
-          }
-        : undefined,
     };
   }
 
   private buildUpdateData(dto: UpdateClientDto): Prisma.ClientUpdateInput {
     const data: Prisma.ClientUpdateInput = {
-      organizationId: dto.organizationId,
       clientType: dto.clientType,
-      source: dto.source,
-      status: dto.status,
-      riskLevel: dto.riskLevel ?? dto.riskRating,
-      riskScore: dto.riskScore,
-      assignedAgent: dto.assignedAgentId
-        ? { connect: { id: dto.assignedAgentId } }
-        : dto.assignedAgentId === null
-          ? { disconnect: true }
-          : undefined,
     };
 
     if (dto.individualDetails) {
@@ -320,110 +265,6 @@ export class ClientsService {
         create: dto.relationships.map((relationship) => ({
           ...relationship,
           email: relationship.email?.toLowerCase().trim(),
-        })),
-      };
-    }
-
-    if (dto.agentAssignments && dto.agentAssignments.length > 0) {
-      data.agentAssignments = {
-        deleteMany: {},
-        create: dto.agentAssignments.map((assignment) => ({
-          agent: { connect: { id: assignment.agentId } },
-          assignedAt: this.toDate(assignment.assignedAt),
-          unassignedAt: this.toDate(assignment.unassignedAt),
-          isActive: assignment.isActive,
-        })),
-      };
-    }
-
-    if (dto.kycRecords && dto.kycRecords.length > 0) {
-      data.kycRecords = {
-        deleteMany: {},
-        create: dto.kycRecords.map((kyc) => ({
-          status: kyc.status,
-          riskFlag: kyc.riskFlag,
-          verifier: kyc.verifiedBy
-            ? { connect: { id: kyc.verifiedBy } }
-            : undefined,
-          verifiedAt: this.toDate(kyc.verifiedAt),
-          remarks: kyc.remarks,
-          documents: kyc.documents?.length
-            ? {
-                create: kyc.documents.map((doc) => ({
-                  documentType: doc.documentType,
-                  documentUrl: doc.documentUrl,
-                  status: doc.status,
-                  uploadedAt: this.toDate(doc.uploadedAt),
-                })),
-              }
-            : undefined,
-        })),
-      };
-    }
-
-    if (dto.riskAssessments && dto.riskAssessments.length > 0) {
-      data.riskAssessments = {
-        deleteMany: {},
-        create: dto.riskAssessments.map((assessment) => ({
-          score: assessment.score,
-          riskLevel: assessment.riskLevel,
-          assessedAt: this.toDate(assessment.assessedAt),
-          assessor: assessment.assessedBy
-            ? { connect: { id: assessment.assessedBy } }
-            : undefined,
-        })),
-      };
-    }
-
-    if (dto.riskFactorValues && dto.riskFactorValues.length > 0) {
-      data.riskFactorValues = {
-        deleteMany: {},
-        create: dto.riskFactorValues.map((riskValue) => ({
-          riskFactor: { connect: { id: riskValue.riskFactorId } },
-          value: riskValue.value,
-          score: riskValue.score,
-        })),
-      };
-    }
-
-    if (dto.documents && dto.documents.length > 0) {
-      data.documents = {
-        deleteMany: {},
-        create: dto.documents.map((document) => ({
-          documentType: document.documentType,
-          category: document.category,
-          fileName: document.fileName,
-          fileUrl: document.fileUrl,
-          mimeType: document.mimeType,
-          fileSize: document.fileSize,
-          issueDate: this.toDate(document.issueDate),
-          expiryDate: this.toDate(document.expiryDate),
-          status: document.status,
-          isVerified: document.isVerified,
-          uploader: document.uploadedBy
-            ? { connect: { id: document.uploadedBy } }
-            : undefined,
-          verifications: document.verifications?.length
-            ? {
-                create: document.verifications.map((verification) => ({
-                  status: verification.status,
-                  verifier: verification.verifiedBy
-                    ? { connect: { id: verification.verifiedBy } }
-                    : undefined,
-                  verifiedAt: this.toDate(verification.verifiedAt),
-                  remarks: verification.remarks,
-                })),
-              }
-            : undefined,
-          alerts: document.alerts?.length
-            ? {
-                create: document.alerts.map((alert) => ({
-                  alertType: alert.alertType,
-                  alertDate: new Date(alert.alertDate),
-                  isResolved: alert.isResolved,
-                })),
-              }
-            : undefined,
         })),
       };
     }
@@ -486,6 +327,178 @@ export class ClientsService {
     });
 
     return updated;
+  }
+
+  async updateWorkflow(
+    clientId: string,
+    dto: UpdateClientWorkflowDto,
+    user: AuthenticatedUser,
+  ): Promise<ClientWithRelations> {
+    this.assertWorkflowAccess(user);
+    await this.findOne(clientId);
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.client.update({
+        where: { id: clientId },
+        data: {
+          status: dto.status,
+          source: dto.source,
+          organizationId: dto.organizationId,
+          riskScore: dto.riskScore,
+          riskLevel: dto.riskLevel,
+          assignedAgent: dto.assignedAgentId
+            ? { connect: { id: dto.assignedAgentId } }
+            : dto.assignedAgentId === null
+              ? { disconnect: true }
+              : undefined,
+        },
+      });
+
+      if (dto.riskFactorValues) {
+        await tx.clientRiskFactorValue.deleteMany({ where: { clientId } });
+        if (dto.riskFactorValues.length > 0) {
+          await tx.clientRiskFactorValue.createMany({
+            data: dto.riskFactorValues.map((riskFactorValue) => ({
+              clientId,
+              riskFactorId: riskFactorValue.riskFactorId,
+              value: riskFactorValue.value,
+              score: riskFactorValue.score,
+            })),
+          });
+        }
+      }
+
+      if (dto.riskAssessments) {
+        await tx.riskAssessment.deleteMany({ where: { clientId } });
+        if (dto.riskAssessments.length > 0) {
+          await tx.riskAssessment.createMany({
+            data: dto.riskAssessments.map((riskAssessment) => ({
+              clientId,
+              score: riskAssessment.score,
+              riskLevel: riskAssessment.riskLevel,
+              assessedAt: new Date(riskAssessment.assessedAt),
+              assessedBy: riskAssessment.assessedBy,
+            })),
+          });
+        }
+      }
+
+      if (dto.agentAssignments) {
+        await tx.clientAgentAssignment.deleteMany({ where: { clientId } });
+        if (dto.agentAssignments.length > 0) {
+          await tx.clientAgentAssignment.createMany({
+            data: dto.agentAssignments.map((agentAssignment) => ({
+              clientId,
+              agentId: agentAssignment.agentId,
+              assignedAt: new Date(agentAssignment.assignedAt),
+              isActive: agentAssignment.isActive,
+            })),
+          });
+        }
+      }
+
+      await tx.clientWorkflowAuditLog.create({
+        data: {
+          clientId,
+          changedBy: user.sub,
+          changedByRole: user.role,
+          action: 'WORKFLOW_UPDATED',
+          changes: dto as unknown as Prisma.InputJsonValue,
+        },
+      });
+    });
+
+    return this.findOne(clientId);
+  }
+
+  async createKycAction(
+    clientId: string,
+    dto: CreateKycActionDto,
+    user: AuthenticatedUser,
+  ): Promise<{ kycRecord: unknown; documentsCreated: number; client: ClientWithRelations }> {
+    this.assertWorkflowAccess(user);
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const client = await tx.client.findUnique({
+        where: { id: clientId },
+        select: { id: true, clientType: true },
+      });
+
+      if (!client) {
+        throw new NotFoundException(`Client with id "${clientId}" not found`);
+      }
+
+      const kycRecord = await tx.kycRecord.create({
+        data: {
+          clientId,
+          status: dto.status,
+          riskFlag: dto.riskFlag,
+          remarks: dto.remarks,
+          verifiedBy: user.sub,
+          verifiedAt: new Date(),
+        },
+        include: this.kycInclude,
+      });
+
+      let documentsCreated = 0;
+
+      if (dto.documents && dto.documents.length > 0) {
+        for (const document of dto.documents) {
+          this.assertKycDocumentTypeAllowed(client.clientType, document.documentType);
+
+          const createdDocument = await tx.clientDocument.create({
+            data: {
+              clientId,
+              documentType: document.documentType,
+              category: DocumentCategory.KYC,
+              fileName: document.fileName ?? `${document.documentType}-${Date.now()}`,
+              fileUrl: document.fileUrl,
+              mimeType: document.mimeType,
+              fileSize: document.fileSize,
+              issueDate: this.toDate(document.issueDate),
+              expiryDate: this.toDate(document.expiryDate),
+              status: this.mapKycActionDocumentStatus(document.status),
+              isVerified:
+                document.isVerified ?? document.status === KycActionDocumentStatus.VERIFIED,
+              uploadedBy: document.uploadedBy ?? user.sub,
+              verifications: document.verifications?.length
+                ? {
+                    create: document.verifications.map((verification) => ({
+                      status: this.mapKycActionVerificationStatus(verification.status),
+                      verifiedBy: user.sub,
+                      verifiedAt: new Date(),
+                      remarks: verification.remarks,
+                    })),
+                  }
+                : undefined,
+            },
+            select: { id: true },
+          });
+
+          await tx.kycDocumentLink.create({
+            data: {
+              kycId: kycRecord.id,
+              documentId: createdDocument.id,
+            },
+          });
+
+          documentsCreated += 1;
+        }
+      }
+
+      return {
+        kycRecord,
+        documentsCreated,
+      };
+    });
+
+    const client = await this.findOne(clientId);
+
+    return {
+      kycRecord: result.kycRecord,
+      documentsCreated: result.documentsCreated,
+      client,
+    };
   }
 
   async linkKycDocument(

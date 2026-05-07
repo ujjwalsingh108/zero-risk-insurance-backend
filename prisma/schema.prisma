@@ -144,6 +144,7 @@ model User {
   riskAssessments         RiskAssessment[]        @relation("RiskAssessmentAssessedBy")
   uploadedClientDocuments ClientDocument[]        @relation("ClientDocumentUploadedBy")
   documentVerifications   DocumentVerification[]  @relation("DocumentVerificationVerifiedBy")
+  workflowAuditLogs       ClientWorkflowAuditLog[] @relation("ClientWorkflowAuditChangedBy")
   createdAt               DateTime                @default(now())
   updatedAt               DateTime                @updatedAt
 
@@ -198,6 +199,7 @@ model Client {
   riskAssessments   RiskAssessment[]
   riskFactorValues  ClientRiskFactorValue[]
   documents         ClientDocument[]
+  workflowAuditLogs ClientWorkflowAuditLog[]
 
   @@index([organizationId])
   @@index([assignedAgentId])
@@ -205,6 +207,22 @@ model Client {
   @@index([clientType])
   @@index([riskLevel])
   @@map("clients")
+}
+
+model ClientWorkflowAuditLog {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientId      String    @map("client_id") @db.Uuid
+  client        Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  changedBy     String?   @map("changed_by")
+  changedByUser User?     @relation("ClientWorkflowAuditChangedBy", fields: [changedBy], references: [id], onDelete: SetNull)
+  changedByRole UserRole? @map("changed_by_role")
+  action        String
+  changes       Json?
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([clientId])
+  @@index([changedBy])
+  @@map("client_workflow_audit_logs")
 }
 
 model ClientIndividualDetails {

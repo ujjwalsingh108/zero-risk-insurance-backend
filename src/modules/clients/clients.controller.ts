@@ -11,17 +11,23 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
 import { ClientsService } from './clients.service';
 import { CreateClientDocumentDto } from './dto/create-client-document.dto';
 import { CreateClientDto } from './dto/create-client.dto';
 import { CreateDocumentAlertDto } from './dto/create-document-alert.dto';
 import { CreateDocumentVerificationDto } from './dto/create-document-verification.dto';
+import { CreateKycActionDto } from './dto/create-kyc-action.dto';
 import { CreateKycRecordDto } from './dto/create-kyc-record.dto';
 import { LinkKycDocumentDto } from './dto/link-kyc-document.dto';
 import { QueryClientsDto } from './dto/query-clients.dto';
 import { UpdateClientDocumentDto } from './dto/update-client-document.dto';
 import { UpdateClientDto } from './dto/update-client.dto';
+import { UpdateClientWorkflowDto } from './dto/update-client-workflow.dto';
 import { UpdateDocumentAlertDto } from './dto/update-document-alert.dto';
 import { UpdateKycRecordDto } from './dto/update-kyc-record.dto';
 
@@ -57,6 +63,29 @@ export class ClientsController {
     @Body() dto: UpdateClientDto,
   ) {
     return this.clientsService.update(id, dto);
+  }
+
+  // PATCH /api/v1/clients/:clientId/workflow
+  @Patch(':clientId/workflow')
+  @UseGuards(JwtAuthGuard)
+  updateWorkflow(
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Body() dto: UpdateClientWorkflowDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.clientsService.updateWorkflow(clientId, dto, user);
+  }
+
+  // POST /api/v1/clients/:clientId/kyc-actions
+  @Post(':clientId/kyc-actions')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.CREATED)
+  createKycAction(
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Body() dto: CreateKycActionDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.clientsService.createKycAction(clientId, dto, user);
   }
 
   // DELETE /api/v1/clients/:id
