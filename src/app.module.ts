@@ -4,6 +4,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { ClientsModule } from './modules/clients/clients.module';
 import { CountryCodesModule } from './modules/country-codes/country-codes.module';
 import { DocumentTypesModule } from './modules/document-types/document-types.module';
+import { PermissionsModule } from './modules/permissions/permissions.module';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { PoliciesModule } from './modules/policies/policies.module';
 import { RiskFactorsModule } from './modules/risk-factors/risk-factors.module';
@@ -25,6 +26,7 @@ import { UsersModule } from './modules/users/users.module';
     ClientsModule,
     CountryCodesModule,
     DocumentTypesModule,
+    PermissionsModule,
     PoliciesModule,
     RiskFactorsModule,
     UsersModule,
