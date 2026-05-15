@@ -27,6 +27,34 @@ enum PolicyType {
   COMMERCIAL
 }
 
+enum IntermediaryType {
+  BROKER
+  AGENT
+}
+
+enum IntermediaryStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  PENDING_APPROVAL
+}
+
+enum InsuranceBusinessClass {
+  MOTOR
+  FIRE
+  ENGINEERING
+  MARINE
+  HEALTH
+  TRAVEL
+  PROPERTY
+  COMMERCIAL
+}
+
+enum TransferScope {
+  POLICY_ONLY
+  CLIENT_AND_POLICY
+}
+
 enum UserRole {
   ADMIN
   AGENT
@@ -131,6 +159,10 @@ enum Resource {
   CLIENT_WORKFLOW
   CLIENT_RISK
   POLICIES
+  INTERMEDIARIES
+  COMMISSIONS
+  PORTFOLIO_TRANSFERS
+  REPORTS
   RISK_FACTORS
   DOCUMENT_TYPES
   COUNTRY_CODES
@@ -150,28 +182,33 @@ enum Action {
 // ---------------------------------------------------------------------------
 
 model User {
-  id                      String                  @id @default(uuid())
-  email                   String                  @unique
-  phone                   String?                 @unique
-  passwordHash            String
-  refreshTokenHash        String?
-  firstName               String
-  lastName                String
-  role                    UserRole                @default(CUSTOMER)
-  isActive                Boolean                 @default(true)
-  policies                Policy[]
-  assignedClients         Client[]                @relation("ClientAssignedAgent")
-  clientAgentAssignments  ClientAgentAssignment[] @relation("ClientAgentAssignmentAgent")
-  verifiedKycRecords      KycRecord[]             @relation("KycRecordVerifiedBy")
-  riskAssessments         RiskAssessment[]        @relation("RiskAssessmentAssessedBy")
-  uploadedClientDocuments ClientDocument[]        @relation("ClientDocumentUploadedBy")
-  documentVerifications   DocumentVerification[]  @relation("DocumentVerificationVerifiedBy")
-  workflowAuditLogs       ClientWorkflowAuditLog[] @relation("ClientWorkflowAuditChangedBy")
-  userPermissions         UserPermission[]         @relation("UserPermissions")
-  grantedRolePerms        RolePermission[]         @relation("RolePermissionGrantedBy")
-  grantedUserPerms        UserPermission[]         @relation("UserPermissionGrantedBy")
-  createdAt               DateTime                @default(now())
-  updatedAt               DateTime                @updatedAt
+  id                           String                          @id @default(uuid())
+  email                        String                          @unique
+  phone                        String?                         @unique
+  passwordHash                 String
+  refreshTokenHash             String?
+  firstName                    String
+  lastName                     String
+  role                         UserRole                        @default(CUSTOMER)
+  isActive                     Boolean                         @default(true)
+  policies                     Policy[]
+  assignedClients              Client[]                        @relation("ClientAssignedAgent")
+  clientAgentAssignments       ClientAgentAssignment[]         @relation("ClientAgentAssignmentAgent")
+  verifiedKycRecords           KycRecord[]                     @relation("KycRecordVerifiedBy")
+  riskAssessments              RiskAssessment[]                @relation("RiskAssessmentAssessedBy")
+  uploadedClientDocuments      ClientDocument[]                @relation("ClientDocumentUploadedBy")
+  documentVerifications        DocumentVerification[]          @relation("DocumentVerificationVerifiedBy")
+  workflowAuditLogs            ClientWorkflowAuditLog[]        @relation("ClientWorkflowAuditChangedBy")
+  intermediaryProfile          Intermediary?                   @relation("IntermediaryUser")
+  createdIntermediaries        Intermediary[]                  @relation("IntermediaryCreatedBy")
+  uploadedIntermediaryLicenses IntermediaryLicenseDocument[]   @relation("IntermediaryLicenseUploadedBy")
+  commissionRatesCreated       IntermediaryCommissionRate[]    @relation("IntermediaryCommissionCreatedBy")
+  requestedPortfolioTransfers  IntermediaryPortfolioTransfer[] @relation("IntermediaryTransferRequestedBy")
+  userPermissions              UserPermission[]                @relation("UserPermissions")
+  grantedRolePerms             RolePermission[]                @relation("RolePermissionGrantedBy")
+  grantedUserPerms             UserPermission[]                @relation("UserPermissionGrantedBy")
+  createdAt                    DateTime                        @default(now())
+  updatedAt                    DateTime                        @updatedAt
 
   @@index([email])
   @@index([phone])
@@ -189,16 +226,129 @@ model Policy {
   endDate        DateTime
   notes          String?
 
-  holder   User   @relation(fields: [holderId], references: [id], onDelete: Restrict)
-  holderId String
+  holder         User          @relation(fields: [holderId], references: [id], onDelete: Restrict)
+  holderId       String
+  intermediaryId String?       @map("intermediary_id")
+  intermediary   Intermediary? @relation("PolicyIntermediary", fields: [intermediaryId], references: [id], onDelete: SetNull)
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt                          DateTime                            @default(now())
+  updatedAt                          DateTime                            @updatedAt
+  intermediaryPortfolioTransferItems IntermediaryPortfolioTransferItem[]
 
   @@index([holderId])
+  @@index([intermediaryId])
   @@index([policyNumber])
   @@index([status])
   @@map("policies")
+}
+
+model Intermediary {
+  id                 String                          @id @default(uuid())
+  code               String                          @unique
+  type               IntermediaryType
+  status             IntermediaryStatus              @default(PENDING_APPROVAL)
+  legalName          String                          @map("legal_name")
+  displayName        String?                         @map("display_name")
+  fscNumber          String?                         @map("fsc_number")
+  registrationNumber String?                         @map("registration_number")
+  taxId              String?                         @map("tax_id")
+  contactEmail       String?                         @map("contact_email")
+  contactPhone       String?                         @map("contact_phone")
+  region             String?
+  addressLine1       String?                         @map("address_line_1")
+  addressLine2       String?                         @map("address_line_2")
+  city               String?
+  country            String?
+  userId             String?                         @unique @map("user_id")
+  user               User?                           @relation("IntermediaryUser", fields: [userId], references: [id], onDelete: SetNull)
+  createdById        String?                         @map("created_by_id")
+  createdBy          User?                           @relation("IntermediaryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  metadata           Json?
+  activatedAt        DateTime?                       @map("activated_at")
+  createdAt          DateTime                        @default(now()) @map("created_at")
+  updatedAt          DateTime                        @updatedAt @map("updated_at")
+  licenseDocuments   IntermediaryLicenseDocument[]
+  commissionRates    IntermediaryCommissionRate[]
+  sourceTransfers    IntermediaryPortfolioTransfer[] @relation("TransferSourceIntermediary")
+  targetTransfers    IntermediaryPortfolioTransfer[] @relation("TransferTargetIntermediary")
+  policies           Policy[]                        @relation("PolicyIntermediary")
+
+  @@index([type])
+  @@index([status])
+  @@index([region])
+  @@map("intermediaries")
+}
+
+model IntermediaryLicenseDocument {
+  id             String       @id @default(uuid())
+  intermediaryId String       @map("intermediary_id")
+  intermediary   Intermediary @relation(fields: [intermediaryId], references: [id], onDelete: Cascade)
+  documentName   String       @map("document_name")
+  documentType   String       @map("document_type")
+  fileUrl        String       @map("file_url")
+  issueDate      DateTime?    @map("issue_date") @db.Date
+  expiryDate     DateTime?    @map("expiry_date") @db.Date
+  isVerified     Boolean      @default(false) @map("is_verified")
+  uploadedById   String?      @map("uploaded_by_id")
+  uploadedBy     User?        @relation("IntermediaryLicenseUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  @@index([intermediaryId])
+  @@index([expiryDate])
+  @@map("intermediary_license_documents")
+}
+
+model IntermediaryCommissionRate {
+  id                String                 @id @default(uuid())
+  intermediaryId    String                 @map("intermediary_id")
+  intermediary      Intermediary           @relation(fields: [intermediaryId], references: [id], onDelete: Cascade)
+  businessClass     InsuranceBusinessClass @map("business_class")
+  commissionPercent Decimal                @map("commission_percent") @db.Decimal(6, 4)
+  effectiveDate     DateTime               @map("effective_date") @db.Date
+  isActive          Boolean                @default(true) @map("is_active")
+  deactivatedAt     DateTime?              @map("deactivated_at")
+  deactivatedReason String?                @map("deactivated_reason")
+  createdById       String?                @map("created_by_id")
+  createdBy         User?                  @relation("IntermediaryCommissionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt         DateTime               @default(now()) @map("created_at")
+
+  @@unique([intermediaryId, businessClass, effectiveDate])
+  @@index([intermediaryId, businessClass, isActive])
+  @@map("intermediary_commission_rates")
+}
+
+model IntermediaryPortfolioTransfer {
+  id                   String                              @id @default(uuid())
+  sourceIntermediaryId String                              @map("source_intermediary_id")
+  sourceIntermediary   Intermediary                        @relation("TransferSourceIntermediary", fields: [sourceIntermediaryId], references: [id], onDelete: Restrict)
+  targetIntermediaryId String                              @map("target_intermediary_id")
+  targetIntermediary   Intermediary                        @relation("TransferTargetIntermediary", fields: [targetIntermediaryId], references: [id], onDelete: Restrict)
+  transferScope        TransferScope                       @default(POLICY_ONLY) @map("transfer_scope")
+  notes                String?
+  requestedById        String?                             @map("requested_by_id")
+  requestedBy          User?                               @relation("IntermediaryTransferRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  executedAt           DateTime                            @default(now()) @map("executed_at")
+  createdAt            DateTime                            @default(now()) @map("created_at")
+  items                IntermediaryPortfolioTransferItem[]
+
+  @@index([sourceIntermediaryId])
+  @@index([targetIntermediaryId])
+  @@index([executedAt])
+  @@map("intermediary_portfolio_transfers")
+}
+
+model IntermediaryPortfolioTransferItem {
+  id         String                        @id @default(uuid())
+  transferId String                        @map("transfer_id")
+  transfer   IntermediaryPortfolioTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  policyId   String                        @map("policy_id")
+  policy     Policy                        @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  clientRef  String?                       @map("client_ref")
+  createdAt  DateTime                      @default(now()) @map("created_at")
+
+  @@index([transferId])
+  @@index([policyId])
+  @@map("intermediary_portfolio_transfer_items")
 }
 
 model Client {
