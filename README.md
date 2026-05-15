@@ -190,8 +190,42 @@ pnpm prisma migrate dev # Create and apply a new migration
 | `JWT_EXPIRES_IN` | Access token TTL | `15m` |
 | `JWT_REFRESH_SECRET` | Secret for signing refresh JWTs | min 32 chars |
 | `JWT_REFRESH_EXPIRES_IN` | Refresh token TTL | `7d` |
+| `RBAC_BOOTSTRAP_KEY` | One-time key for strict RBAC bootstrap endpoint | strong random string |
 
 See [.env.example](.env.example) for the full list.
+
+---
+
+## Strict RBAC Bootstrap
+
+If role-permission mappings are empty, an ADMIN can be blocked from permissions screens in strict RBAC mode.
+
+Use this bootstrap flow once per environment:
+
+1. Set `RBAC_BOOTSTRAP_KEY` in `.env`.
+2. Login as an ADMIN user.
+3. Call `POST /api/v1/permissions/bootstrap` with header `x-rbac-bootstrap-key`.
+
+Example:
+
+```bash
+curl -X POST "http://localhost:3000/api/v1/permissions/bootstrap" \
+    -H "Authorization: Bearer <ACCESS_TOKEN>" \
+    -H "x-rbac-bootstrap-key: <RBAC_BOOTSTRAP_KEY>"
+```
+
+This endpoint is idempotent and will:
+
+- Ensure the full permission catalog exists (`resource x action`)
+- Grant default role permissions:
+    - `ADMIN`: `MANAGE` on all resources
+    - `AGENT` and `CUSTOMER`: baseline policy/client read/write grants
+
+After bootstrap, use RBAC APIs normally:
+
+- `GET /api/v1/permissions/me/effective` for frontend route/feature gating
+- `POST /api/v1/permissions/roles/grant` to add role-level permissions
+- `POST /api/v1/permissions/users/grant` for user-level overrides
 
 ---
 
