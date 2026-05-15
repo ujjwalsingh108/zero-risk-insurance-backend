@@ -21,6 +21,10 @@ export class PermissionsService {
       action: Action.MANAGE,
     })),
     [UserRole.AGENT]: [
+      { resource: Resource.INTERMEDIARIES, action: Action.READ },
+      { resource: Resource.COMMISSIONS, action: Action.READ },
+      { resource: Resource.REPORTS, action: Action.READ },
+      { resource: Resource.PORTFOLIO_TRANSFERS, action: Action.READ },
       { resource: Resource.CLIENTS, action: Action.READ },
       { resource: Resource.CLIENTS, action: Action.CREATE },
       { resource: Resource.CLIENTS, action: Action.UPDATE },
@@ -43,6 +47,7 @@ export class PermissionsService {
       { resource: Resource.POLICIES, action: Action.READ },
       { resource: Resource.COUNTRY_CODES, action: Action.READ },
       { resource: Resource.DOCUMENT_TYPES, action: Action.READ },
+      { resource: Resource.REPORTS, action: Action.READ },
     ],
   };
 
