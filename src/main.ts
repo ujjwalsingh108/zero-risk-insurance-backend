@@ -15,8 +15,12 @@ async function bootstrap(): Promise<void> {
 
   app.enableCors({
     origin: process.env.ALLOWED_ORIGINS?.split(',') ?? '*',
-    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'x-rbac-bootstrap-key',
+    ],
   });
 
   // ── Global prefix ─────────────────────────────────────────────────────────

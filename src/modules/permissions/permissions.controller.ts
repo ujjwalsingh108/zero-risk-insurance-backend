@@ -2,13 +2,16 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
+  Headers,
   Param,
   ParseUUIDPipe,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { UserRole } from '@prisma/client';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -25,7 +28,10 @@ import { PermissionsService } from './permissions.service';
 @Controller('permissions')
 @UseGuards(JwtAuthGuard, AbacGuard)
 export class PermissionsController {
-  constructor(private readonly permissionsService: PermissionsService) {}
+  constructor(
+    private readonly permissionsService: PermissionsService,
+    private readonly configService: ConfigService,
+  ) {}
 
   // ── Permission catalog ────────────────────────────────────────────────────
 
@@ -76,6 +82,38 @@ export class PermissionsController {
   @RequirePermission('PERMISSIONS', 'READ')
   getEffectivePermissions(@Param('userId', ParseUUIDPipe) userId: string) {
     return this.permissionsService.getEffectivePermissions(userId);
+  }
+
+  // GET /api/v1/permissions/me/effective
+  // Intended for frontend route/feature gating for the authenticated user.
+  @Get('me/effective')
+  getMyEffectivePermissions(@CurrentUser() user: AuthenticatedUser) {
+    return this.permissionsService.getCurrentUserEffectivePermissions(user.sub);
+  }
+
+  // POST /api/v1/permissions/bootstrap
+  // Emergency/bootstrap endpoint to initialize strict RBAC mappings.
+  // Requires: ADMIN JWT + x-rbac-bootstrap-key header value matching RBAC_BOOTSTRAP_KEY.
+  @Post('bootstrap')
+  bootstrapDefaultRolePermissions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Headers('x-rbac-bootstrap-key') providedBootstrapKey?: string,
+  ) {
+    if (user.role !== UserRole.ADMIN) {
+      throw new ForbiddenException('Only ADMIN can bootstrap RBAC permissions');
+    }
+
+    const configuredBootstrapKey = this.configService.get<string>('RBAC_BOOTSTRAP_KEY');
+
+    if (!configuredBootstrapKey) {
+      throw new ForbiddenException('RBAC bootstrap is not configured on server');
+    }
+
+    if (!providedBootstrapKey || providedBootstrapKey !== configuredBootstrapKey) {
+      throw new ForbiddenException('Invalid RBAC bootstrap key');
+    }
+
+    return this.permissionsService.bootstrapDefaultRolePermissions(user.sub);
   }
 
   // POST /api/v1/permissions/users/grant

@@ -12,6 +12,40 @@ import { GrantUserPermissionDto } from './dto/grant-user-permission.dto';
 export class PermissionsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private readonly defaultRolePermissionMatrix: Record<
+    UserRole,
+    Array<{ resource: Resource; action: Action }>
+  > = {
+    [UserRole.ADMIN]: Object.values(Resource).map((resource) => ({
+      resource,
+      action: Action.MANAGE,
+    })),
+    [UserRole.AGENT]: [
+      { resource: Resource.CLIENTS, action: Action.READ },
+      { resource: Resource.CLIENTS, action: Action.CREATE },
+      { resource: Resource.CLIENTS, action: Action.UPDATE },
+      { resource: Resource.CLIENT_KYC, action: Action.READ },
+      { resource: Resource.CLIENT_KYC, action: Action.CREATE },
+      { resource: Resource.CLIENT_KYC, action: Action.UPDATE },
+      { resource: Resource.CLIENT_DOCUMENTS, action: Action.READ },
+      { resource: Resource.CLIENT_DOCUMENTS, action: Action.CREATE },
+      { resource: Resource.CLIENT_DOCUMENTS, action: Action.UPDATE },
+      { resource: Resource.CLIENT_WORKFLOW, action: Action.UPDATE },
+      { resource: Resource.CLIENT_RISK, action: Action.READ },
+      { resource: Resource.POLICIES, action: Action.READ },
+      { resource: Resource.POLICIES, action: Action.CREATE },
+      { resource: Resource.POLICIES, action: Action.UPDATE },
+      { resource: Resource.RISK_FACTORS, action: Action.READ },
+      { resource: Resource.DOCUMENT_TYPES, action: Action.READ },
+      { resource: Resource.COUNTRY_CODES, action: Action.READ },
+    ],
+    [UserRole.CUSTOMER]: [
+      { resource: Resource.POLICIES, action: Action.READ },
+      { resource: Resource.COUNTRY_CODES, action: Action.READ },
+      { resource: Resource.DOCUMENT_TYPES, action: Action.READ },
+    ],
+  };
+
   // ── Permission registry ───────────────────────────────────────────────────
 
   listPermissions() {
@@ -145,18 +179,6 @@ export class PermissionsService {
     resource: Resource,
     action: Action,
   ): Promise<boolean> {
-    // ADMIN with MANAGE on PERMISSIONS always has full access
-    if (userRole === UserRole.ADMIN) {
-      // Check if ADMIN role has the specific permission OR MANAGE on that resource
-      const adminManage = await this.prisma.rolePermission.findFirst({
-        where: {
-          role: UserRole.ADMIN,
-          permission: { resource, action: Action.MANAGE },
-        },
-      });
-      if (adminManage) return true;
-    }
-
     const perm = await this.prisma.permission.findUnique({
       where: { resource_action: { resource, action } },
     });
@@ -272,6 +294,78 @@ export class PermissionsService {
       effectivePermissions: Array.from(effectiveMap.values()).sort((a, b) =>
         `${a.resource}:${a.action}`.localeCompare(`${b.resource}:${b.action}`),
       ),
+    };
+  }
+
+  async getCurrentUserEffectivePermissions(userId: string) {
+    return this.getEffectivePermissions(userId);
+  }
+
+  async bootstrapDefaultRolePermissions(grantedById: string) {
+    const resources = Object.values(Resource);
+    const actions = Object.values(Action);
+
+    for (const resource of resources) {
+      for (const action of actions) {
+        await this.prisma.permission.upsert({
+          where: { resource_action: { resource, action } },
+          create: {
+            resource,
+            action,
+            description: `${action} on ${resource}`,
+          },
+          update: {},
+        });
+      }
+    }
+
+    let grantedCount = 0;
+
+    for (const [role, grants] of Object.entries(this.defaultRolePermissionMatrix) as Array<
+      [UserRole, Array<{ resource: Resource; action: Action }>]
+    >) {
+      for (const grant of grants) {
+        const permission = await this.prisma.permission.findUnique({
+          where: {
+            resource_action: {
+              resource: grant.resource,
+              action: grant.action,
+            },
+          },
+          select: { id: true },
+        });
+
+        if (!permission) {
+          throw new NotFoundException(
+            `Permission ${grant.resource}:${grant.action} does not exist`,
+          );
+        }
+
+        await this.prisma.rolePermission.upsert({
+          where: {
+            role_permissionId: {
+              role,
+              permissionId: permission.id,
+            },
+          },
+          create: {
+            role,
+            permissionId: permission.id,
+            grantedById,
+          },
+          update: {
+            grantedById,
+          },
+        });
+
+        grantedCount += 1;
+      }
+    }
+
+    return {
+      message: 'Default RBAC permissions bootstrapped successfully',
+      grantedCount,
+      roles: Object.keys(this.defaultRolePermissionMatrix),
     };
   }
 }
